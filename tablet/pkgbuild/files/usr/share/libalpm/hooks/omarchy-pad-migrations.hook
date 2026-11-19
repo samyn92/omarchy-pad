@@ -1,0 +1,19 @@
+# Omarchy Pad: marks the Omarchy migrations that must not run on this tablet as done (omarchy-pad-skip-migrations).
+# pacman runs it when Omarchy brings new migrations and when omarchy-pad-tablet is installed, both before
+# `omarchy update` runs the migrations.
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Target = usr/share/omarchy/migrations/*.sh
+
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Target = omarchy-pad-tablet
+
+[Action]
+Description = Skipping the Omarchy migrations that do not apply to this tablet...
+When = PostTransaction
+Exec = /usr/bin/omarchy-pad-skip-migrations

@@ -1,0 +1,55 @@
+#!/bin/bash
+# omarchy-pad-skip-migrations against fake firmware: findmnt and efibootmgr answer as the case says, and the migration
+# state is a folder of its own, so nothing here reads or writes the real boot entries or the real Omarchy state.
+#
+#   tests/skip-migrations
+
+set -u
+here=$(cd "$(dirname "$0")/.." && pwd)
+work=$(mktemp -d "${TMPDIR:-/tmp}/skip-migrations.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/bin" "$work/efivars"
+export PATH="$work/bin:$PATH" WORK=$work OMARCHY_PAD_EFIVARS=$work/efivars OMARCHY_MIGRATION_STATE=$work/state
+
+# efivarfs mounted as $WORK/mount says; the boot entries from $WORK/entries.
+printf '#!/bin/bash\ncat "$WORK/mount"\n' >"$work/bin/findmnt"
+printf '#!/bin/bash\ncat "$WORK/entries"\n' >"$work/bin/efibootmgr"
+chmod +x "$work/bin/findmnt" "$work/bin/efibootmgr"
+
+limine=$'BootCurrent: 0001\nBoot0001* Omarchy\tHD(1,GPT,0b3d,0x100,0x80000)/\\EFI\\limine\\limine_aa64.efi\nBoot0002* Omarchy (EFI/fedora)\tHD(1,GPT,0b3d,0x100,0x80000)/\\EFI\\fedora\\shimaa64.efi'
+direct_boot=$'BootCurrent: 0002\nBoot0001* Omarchy\tHD(1,GPT,0b3d,0x100,0x80000)/\\EFI\\Linux\\omarchy.efi\nBoot0002* Limine\tHD(1,GPT,0b3d,0x100,0x80000)/\\EFI\\limine\\limine_x64.efi'
+
+failures=0
+# run <case> <mount options> <entries> <marked|left>
+run() {
+  rm -rf "$work/state"; mkdir -p "$work/state"
+  echo "$2" >"$work/mount"; echo "$3" >"$work/entries"
+  "$here/bin/omarchy-pad-skip-migrations" >"$work/out"
+  local got=left
+  [[ -e $work/state/1795081508.sh ]] && got=marked
+  if [[ $got == "$4" ]]; then echo "ok    $1"; else echo "FAIL  $1: $got, want $4"; failures=$((failures + 1)); fi
+}
+
+run "read-only EFI variables skip the Direct Boot cleanup" "ro,nosuid,nodev,noexec,relatime" "$limine" marked
+run "a Limine entry labelled Omarchy is kept" "rw,nosuid,nodev,noexec,relatime" "$limine" marked
+run "a real Direct Boot entry is still cleaned up" "rw,nosuid,nodev,noexec,relatime" "$direct_boot" left
+run "no Omarchy entry leaves the migration to run" "rw,relatime" "Boot0001* Limine	HD(1)/\\EFI\\limine\\limine_x64.efi" left
+
+rm -rf "$work/efivars"
+run "a machine without EFI leaves the migration to run" "ro" "$limine" left
+mkdir -p "$work/efivars"
+
+# A user with no migration state yet gets none made.
+rm -rf "$work/state"; echo ro >"$work/mount"
+"$here/bin/omarchy-pad-skip-migrations" >/dev/null
+if [[ ! -e $work/state ]]; then echo "ok    no migration state is made for a user without one"
+else echo "FAIL  migration state made for a user without one"; failures=$((failures + 1)); fi
+
+# Marked once, said once.
+mkdir -p "$work/state"
+"$here/bin/omarchy-pad-skip-migrations" >/dev/null
+"$here/bin/omarchy-pad-skip-migrations" >"$work/out"
+if ! grep -q "marked done" "$work/out"; then echo "ok    a migration already marked is left as it is"
+else echo "FAIL  marked again: $(cat "$work/out")"; failures=$((failures + 1)); fi
+
+((failures == 0))

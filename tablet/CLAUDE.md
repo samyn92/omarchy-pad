@@ -63,6 +63,22 @@ agent, a device that asks to pair (a Logitech Lift) connected but never
 paired. The drop-in only asks that Bluetooth is enabled, and waits (up to
 60 s) for `org.bluez` on the system bus before the agent registers.
 
+`bin/omarchy-pad-skip-migrations`, run by pacman (`omarchy-pad-migrations.hook`
+in `pkgbuild/files/usr/share/libalpm/hooks/`) when Omarchy brings new
+migrations or this package is installed: it marks done, in each user's
+`~/.local/state/omarchy/migrations/`, the Omarchy migrations that must not run
+on this tablet, before `omarchy update` runs them (Omarchy has no hook there).
+Each one is a `skip_<migration>` function that decides from the machine, not
+from the tablet's name:
+- 1795081508 deletes every EFI boot entry labelled exactly "Omarchy" (from the
+  retired Direct Boot). It is skipped when efivarfs is mounted read-only (the
+  Pad 4's U-Boot firmware: the delete failed and stopped the update) or when
+  that entry loads Limine (the Pad's installer labelled Limine's entry
+  "Omarchy", and deleting it leaves nothing to boot).
+Users without migration state are left alone: a fresh install marks every
+shipped migration done itself. `tests/skip-migrations` checks it against fake
+firmware.
+
 Settings (`lib/tablet-conf`): PANEL, SCALE, ROTATE_FLIP, from the device
 layer's `/usr/share/omarchy-pad/tablet.conf.d/*.conf`, then
 `/etc/omarchy-pad/tablet.conf`, then `~/.config/omarchy-pad/tablet.conf`. With

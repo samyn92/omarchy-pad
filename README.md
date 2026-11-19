@@ -69,6 +69,12 @@ Include = /etc/pacman.d/omarchy-pad/*.conf
 Omarchy Pad's hook (linked into `~/.config/omarchy/hooks/pre-refresh-pacman.d/` at each login) puts the line back
 before the update runs. `omarchy-pad-repos` does it by hand ([repos/](repos/), test: `repos/tests/repos`).
 
+Some Omarchy migrations don't fit a tablet. Omarchy's cleanup of its old Direct Boot entry (migration 1795081508)
+deletes every EFI boot entry labelled "Omarchy". On the OnePlus Pad 4, the entry with that label is Limine's, and the
+firmware's EFI variables are read-only, so the migration stopped `omarchy update`. `omarchy-pad-tablet` ships a pacman
+hook that marks such migrations done before the update runs them ([tablet/](tablet/), test:
+`tablet/tests/skip-migrations`).
+
 ## Licence
 
 MIT ([LICENSE](LICENSE)). floatkey and stage carry their own MIT licence files; buffybox, built from its upstream

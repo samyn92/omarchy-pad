@@ -1,0 +1,63 @@
+#!/bin/bash
+# Marks the Omarchy migrations that must not run on this tablet as done, the way omarchy-migrate marks one it ran, so
+# `omarchy update` goes past them. Run by pacman (omarchy-pad-migrations.hook) after a transaction that brings new
+# migrations or a new omarchy-pad-tablet, before the update runs the migrations: as root it marks them for every user
+# who has Omarchy's migration state, as a user for that user only. A user without that state yet is left alone: a
+# fresh install marks every shipped migration done itself.
+#
+#   omarchy-pad-skip-migrations
+
+set -uo pipefail
+
+efivars=${OMARCHY_PAD_EFIVARS:-/sys/firmware/efi/efivars}
+
+# 1795081508 deletes every EFI boot entry labelled exactly "Omarchy", which Omarchy's retired Direct Boot made.
+skip_1795081508() {
+  [[ -d $efivars ]] || return 1
+  # Firmware that cannot set variables while Linux runs (U-Boot's, on the OnePlus Pad 4): the kernel mounts efivarfs
+  # read-only, efibootmgr can delete nothing, and the migration stopped the update.
+  if [[ ,$(findmnt -no OPTIONS "$efivars" 2>/dev/null), == *,ro,* ]]; then
+    reason="the firmware's EFI variables are read-only"
+    return 0
+  fi
+  # A tablet installer that labelled Limine's own entry "Omarchy": deleting it leaves the firmware nothing to boot.
+  if efibootmgr 2>/dev/null | grep -qP '^Boot[0-9A-Fa-f]+\*?\s+Omarchy\t.*(?i:\\EFI\\limine\\)'; then
+    reason="the boot entry labelled Omarchy is Limine's"
+    return 0
+  fi
+  return 1
+}
+
+skipped=()
+for migration in 1795081508; do
+  reason=""
+  if "skip_$migration"; then
+    skipped+=("$migration")
+    echo "Omarchy migration $migration does not apply to this tablet: $reason."
+  fi
+done
+((${#skipped[@]})) || exit 0
+
+# mark <user> <state dir>: touched as that user, so root never writes through a link in someone's home.
+mark() {
+  local user=$1 dir=$2 migration
+  [[ -d $dir ]] || return 0
+  for migration in "${skipped[@]}"; do
+    [[ -e $dir/$migration.sh ]] && continue
+    if [[ $user == "$(id -un)" ]]; then
+      touch "$dir/$migration.sh"
+    else
+      runuser -u "$user" -- touch "$dir/$migration.sh"
+    fi && echo "  marked done for $user"
+  done
+}
+
+if ((EUID == 0)); then
+  while IFS=: read -r user _ uid _ _ home _; do
+    ((uid >= 1000 && uid < 60000)) || continue
+    mark "$user" "$home/.local/state/omarchy/migrations"
+  done < <(getent passwd)
+else
+  mark "$(id -un)" "${OMARCHY_MIGRATION_STATE:-$HOME/.local/state/omarchy/migrations}"
+fi
+exit 0
