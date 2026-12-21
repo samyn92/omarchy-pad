@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "omarchy-pad.stage-apps",
+  "name": "Stage Apps",
+  "version": "0.1.0",
+  "author": "Omarchy Pad",
+  "description": "Shares the Omarchy Apps menu with the Stage shelves.",
+  "kinds": ["service", "menu"],
+  "entryPoints": { "service": "Catalog.qml", "menu": "Catalog.qml" }
+}
