@@ -1,6 +1,9 @@
 post_upgrade() {
 	if usr/bin/pacman-key -l >/dev/null 2>&1; then
 		usr/bin/pacman-key --populate omarchy-pad
+		# Populating leaves a key it trusts already as it is, so a name the key got since (as in 20261222) stays unknown
+		# to pacman. Signing it again takes the new name in, and changes nothing where there is none.
+		usr/bin/pacman-key --lsign-key A9EDDCA320FC25A5EC8B7F3790104B1A1337F4A9 >/dev/null 2>&1 || true
 	else
 		echo " >>> Run \`pacman-key --init\` to set up your pacman keyring."
 		echo " >>> Then run \`pacman-key --populate omarchy-pad\` to install the Omarchy Pad keyring."
