@@ -84,8 +84,10 @@ bool Pointer::rightClick(const QPointF &at, const QRectF &layout)
     // A touch can put the compositor cursor at the target without sending
     // pointer motion to the app. Make the final move nonzero so the app gets
     // the click position even when the compositor cursor is already there.
-    const double onePixel = 1.0 / layout.width();
-    move(fx < 0.5 ? fx + onePixel : fx - onePixel);
+    // Hyprland drops a move that stays on the same whole pixel, and rounding
+    // to Extent can make one pixel fall just short of the next: two never do.
+    const double twoPixels = 2.0 / layout.width();
+    move(fx < 0.5 ? fx + twoPixels : fx - twoPixels);
     move(fx);
     zwlr_virtual_pointer_v1_button(m_pointer, t, BTN_RIGHT, WL_POINTER_BUTTON_STATE_PRESSED);
     zwlr_virtual_pointer_v1_frame(m_pointer);
