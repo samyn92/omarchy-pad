@@ -3,6 +3,9 @@
 The tablet session for Omarchy's Hyprland, packaged as `omarchy-pad-tablet`
 (`pkgbuild/`, installed with `bin/install`).
 
+**Version:** `pkgver` and `pkgrel` in `pkgbuild/PKGBUILD`. Changes so far have
+bumped `pkgrel` (0.2-7, 0.2-8).
+
 `bin/omarchy-pad-tablet-setup` puts it in a user's Hyprland config:
 - writes `~/.config/hypr/omarchy_pad_tablet.lua` from `hypr/omarchy_pad_tablet.lua`
   with the panel and scale, and writes it again when the template changes;

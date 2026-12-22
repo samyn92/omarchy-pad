@@ -7,9 +7,9 @@ touches only in strips along the edges. It talks to Hyprland over its sockets
 
 - **Version:** `VERSION` in `stage.pro`. The PKGBUILD reads it from there, and
   `stage --version` prints it with the commit.
-- **Running a build in place:** `stage quit`, then
-  `setsid -f build/stage >/dev/null 2>&1 </dev/null`. Use `/usr/bin/stage` to
-  go back to the installed one. `stage status` and `stage simulate …` (see the
+- **Running a build in place:** use the `pad-try` skill, which also goes back to
+  the installed one. It starts the build as a systemd unit; with `setsid -f` it
+  dies with the agent's turn under T3 Code. `stage status` and `stage simulate …` (see the
   README) drive it without a finger.
 - **Logs:** `QT_LOGGING_RULES="stage.debug=true"` shows what each gesture sees.
   Logs go to the user journal unless you set `QT_FORCE_STDERR_LOGGING=1`.

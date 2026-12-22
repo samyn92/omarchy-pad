@@ -7,11 +7,10 @@ saved as JPEG with EXIF (`src/photo.*`), and tap to focus driven by the app
 
 - **Version:** `VERSION` in `camera.pro`. The PKGBUILD reads it from there;
   `omarchy-pad-camera --version` and the photos' EXIF carry it.
-- **Running a build in place:** `QT_IM_MODULE=none setsid -f
-  build/omarchy-pad-camera >/dev/null 2>&1 </dev/null`. It opens a window on
-  the current workspace and holds the camera until closed
-  (`pkill -x omarchy-pad-cam`; never `pkill -f`, which matches the shell
-  running it). Photos taken go to the real `~/Pictures/Camera`.
+- **Running a build in place:** use the `pad-try` skill, which starts it as a
+  systemd unit; with `setsid -f` it dies with the agent's turn under T3 Code.
+  It opens a window on the current workspace and holds the camera until closed
+  (`systemctl --user stop omarchy-pad-camera-try`). Photos taken go to the real `~/Pictures/Camera`.
 - **Logs:** `QT_LOGGING_RULES="camera.debug=true"` shows the stream it picked,
   fps every 90 frames, the lens and each focus step.
   `LIBCAMERA_LOG_LEVELS='*:ERROR'` quiets libcamera.

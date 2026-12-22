@@ -5,6 +5,8 @@ builds it from Omarchy's own lock plugin (`/usr/share/omarchy/shell/plugins/lock
 Omarchy's `LockView.qml` becomes `UpstreamLockView.qml`, and floatkey's
 `KeyIcon.qml` and `layouts.js` are copied in.
 
+- **Version:** the plugin's is `version` in `manifest.json`; the
+  `omarchy-pad-lock` package's is `pkgver` and `pkgrel` in `pkgbuild/PKGBUILD`.
 - **Try it only with `tests/try`.** It opens a nested Hyprland with a harness
   shell and a throwaway PAM stack (password `test`). `tests/try --real-input`
   uses the real keyboards, and `tests/plug WORK_DIR [--unplug]` fakes one

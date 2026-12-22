@@ -63,8 +63,9 @@ nearest installed one stands in: Yaru-gray's is Yaru, and hicolor, where
 every app keeps its own icon, after that.
 
 Two and three fingers come straight from the touch screen (stage opens the
-devices udev tags as touch screens with libinput, so the user has to be in the
-`input` group), because fingers on a window go to that window, not to the
+devices udev tags as touch screens with libinput; the `omarchy-pad-tablet`
+package gives the user access, and without it they have to be in the `input`
+group), because fingers on a window go to that window, not to the
 overlay. A pulled window is a picture of it, and the real window is hidden
 while the picture is out, so whatever is behind it shows: the wallpaper, other
 windows, the dimmed screen around the console. Any window can be pulled away

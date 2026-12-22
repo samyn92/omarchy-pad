@@ -5,9 +5,9 @@ The on-screen keyboard: a Qt Quick layer-shell overlay, plus a fcitx5 addon
 
 - **Version:** kept in three places: `pkgver` in `pkgbuild/PKGBUILD`, the `--version` line and
   `setApplicationVersion` in `src/main.cpp`. Bump all three together.
-- **Running a build in place:** `build/floatkey quit`, wait for the process to
-  go, then `setsid -f build/floatkey --hidden >/dev/null 2>&1 </dev/null`. Use
-  `/usr/bin/floatkey` to go back to the installed one. `floatkey status` and
+- **Running a build in place:** use the `pad-try` skill, which also goes back to
+  the installed one. It starts the build as a systemd unit; with `setsid -f` it
+  dies with the agent's turn under T3 Code. `floatkey status` and
   `floatkey show|hide|float|dock|orb` drive it.
 - **Logs** go to the user journal (`journalctl --user -t floatkey`), not
   stdout, unless you set `QT_FORCE_STDERR_LOGGING=1`. Focus decisions log with
@@ -34,8 +34,9 @@ The on-screen keyboard: a Qt Quick layer-shell overlay, plus a fcitx5 addon
 - With a touch screen, a field that takes focus by itself (a window that
   just opened) doesn't bring the keyboard up. Only a tap inside the focused
   window does.
-- `src/taps.*` reads touches straight from libinput. This needs the user in
-  the `input` group, and nothing is grabbed.
+- `src/taps.*` reads touches straight from libinput. Nothing is grabbed.
+  The user gets access from the udev rule in `omarchy-pad-tablet`; without that
+  package they have to be in the `input` group.
 - `src/main.cpp` maps the panel point through Hyprland's touch transform.
   Launcher taps are told apart by timing (`TapWaits`, `TapOpens` in
   `controller.cpp`), because stage and the bar are full-screen layers.

@@ -27,16 +27,28 @@ in this repo.
 
 ## Commands
 
-Each project has `bin/build`, `bin/test` and `bin/install` (lock has
-`bin/install` and `tests/try`). From the root, `bin/test` and `bin/install`
-run floatkey and stage. Builds go to `<project>/build/` (ignored).
+floatkey, stage and camera have `bin/build`, `bin/test` and `bin/install`, and
+build to `<project>/build/` (ignored). The root `bin/test` and `bin/install`
+run floatkey and stage only, so for the other projects run their own tests:
+
+| Changed | Run |
+|---|---|
+| `camera/` | `camera/bin/test` (no camera needed) |
+| `tablet/` | each script in `tablet/tests/` (fake commands, nothing real is touched) |
+| `repos/` | `repos/tests/repos` |
+| `shell/<plugin>/` | `shell/<plugin>/tests/try --check` (opens a nested Hyprland window) |
+| `firstboot/` | `firstboot/tests/check` (offscreen; builds the form if needed) |
+| `lock/` | `lock/tests/try`, by hand |
+
+`tablet/`, `shell/` and `lock/` also have a `bin/install`.
 
 - `bin/test` runs offscreen with `QT_IM_MODULE=none`. Keep that for any Qt
   binary you run by hand: with fcitx5's module loaded, a test that focuses a
   text field takes fcitx5's input focus from the desktop, and Superwhisper
   dictation then types into the test.
-- `bin/install` runs `makepkg -fsi` and needs sudo. Use the `pad-install`
-  skill.
+- `bin/install` in floatkey, stage, camera and tablet runs `makepkg -fsi` and
+  needs sudo; in shell and lock it switches the user's real shell instead. Use
+  the `pad-install` skill for any of them.
 - A fresh build can be tried in place without installing: see the `pad-try`
   skill.
 - `tests/clipboard` checks copy and paste end to end, after building floatkey
@@ -60,13 +72,14 @@ run floatkey and stage. Builds go to `<project>/build/` (ignored).
   (nested Hyprland, throwaway PAM, password `test`). Omarchy's real lock
   `Service.qml` blanks the real panel even from a nested session, and the real
   PAM stack has faillock (deny=10), so wrong test passwords count against the
-  real account.
+  real account. A hook blocks the usual lock commands.
 - Don't poll or wait long. Start long-running things in the background and
   check back once.
 - Commit messages: a `project: what changed` subject in plain words
   (`floatkey: …`, `stage: …`, `tests: …`), a body that says why. When behaviour
   changes for the user, bump the version where the project's CLAUDE.md says it
-  lives.
+  lives (firstboot, repos and `omarchy-pad` have none: it is `pkgver` and
+  `pkgrel` in the package's PKGBUILD).
 
 ## Style
 

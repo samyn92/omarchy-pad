@@ -21,8 +21,9 @@ D-Bus. floatkey ships a small fcitx5 addon that passes this on.
   another window, or tap the window whose field already has focus, and it
   comes; a field that takes focus by itself, such as a terminal that just
   opened or a window on a workspace you swiped to, waits for your tap.
-  floatkey reads the taps from the touch screen (you need to be in the `input`
-  group) and asks Hyprland which window has focus. `autoShowAfterTap=false`
+  floatkey reads the taps from the touch screen (the `omarchy-pad-tablet`
+  package gives you access to it; without that package, join the `input` group)
+  and asks Hyprland which window has focus. `autoShowAfterTap=false`
   brings back coming up for every field.
 - Moving from one field to the next keeps the keyboard up; it only goes once no
   field has focus for a quarter of a second.
