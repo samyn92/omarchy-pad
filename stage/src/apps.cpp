@@ -5,12 +5,18 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QIcon>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLocale>
 #include <QProcess>
 #include <QSet>
 #include <QStandardPaths>
 #include <QTextStream>
+#include <QUrl>
 #include <algorithm>
+#include <cerrno>
+#include <csignal>
 
 static QStringList defaultDirectories()
 {
@@ -21,15 +27,26 @@ static QStringList defaultDirectories()
     return directories;
 }
 
-Apps::Apps(const QStringList &directories, const QString &language, QObject *parent)
+Apps::Apps(const QStringList &directories, const QString &language, QObject *parent, const QString &catalogPath)
     : QAbstractListModel(parent),
       m_directories(directories.isEmpty() ? defaultDirectories() : directories),
-      m_language(language.isEmpty() ? QLocale().name() : language)
+      m_language(language.isEmpty() ? QLocale().name() : language),
+      m_catalogPath(catalogPath)
 {
+    const QString runtime = qEnvironmentVariable("XDG_RUNTIME_DIR");
+    if (m_catalogPath.isEmpty() && directories.isEmpty() && !runtime.isEmpty())
+        m_catalogPath = runtime + "/omarchy-pad-stage-apps.json";
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(300);
     connect(&m_debounce, &QTimer::timeout, this, &Apps::reload);
-    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
+    connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this](const QString &directory) {
+        // The catalog's folder is the session's: only the catalog appearing
+        // there matters, not every socket and lock.
+        if (!m_catalogPath.isEmpty() && !m_directories.contains(directory) && !QFileInfo::exists(m_catalogPath))
+            return;
+        m_debounce.start();
+    });
+    connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this] { m_debounce.start(); });
     // pacman's icon cache hook runs after the files are in, so an install
     // can change the icon folders after the apps' reload has been done.
     m_iconDebounce.setSingleShot(true);
@@ -130,27 +147,85 @@ bool Apps::parse(const QString &path, const QString &language, App *app)
     return !app->command.isEmpty();
 }
 
+bool Apps::readCatalog(QList<App> &apps)
+{
+    if (m_catalogPath.isEmpty())
+        return false;
+
+    QFile catalog(m_catalogPath);
+    if (!catalog.open(QIODevice::ReadOnly)) {
+        // The shell can start after Stage. Watch for its first atomic write.
+        m_watcher.addPath(QFileInfo(catalog).absolutePath());
+        return false;
+    }
+    m_watcher.addPath(m_catalogPath);
+    const auto document = QJsonDocument::fromJson(catalog.readAll()).object();
+    // Left behind by a shell that is gone, it would never change again.
+    const auto shell = pid_t(document["pid"].toInteger());
+    if (shell <= 0 || (kill(shell, 0) != 0 && errno == ESRCH))
+        return false;
+    const auto entries = document["apps"].toArray();
+    QSet<QString> seen;
+    for (const auto &value : entries) {
+        const auto entry = value.toObject();
+        App app;
+        app.id = entry["id"].toString();
+        app.name = entry["name"].toString();
+        if (app.id.isEmpty() || app.id.contains('/') || app.name.isEmpty() || seen.contains(app.id))
+            continue;
+
+        const QUrl iconSource(entry["iconSource"].toString());
+        app.icon = iconSource.isLocalFile() ? iconSource.toString() : entry["icon"].toString();
+        app.webApp = entry["webApp"].toBool();
+        for (const auto &category : entry["categories"].toArray())
+            app.categories << category.toString();
+
+        // The app's own command, not gtk-launch: that has D-Bus start some
+        // apps, and Hyprland then can't tell the window belongs in the console.
+        QStringList command;
+        for (const auto &argument : entry["command"].toArray())
+            command << argument.toString();
+        if (command.isEmpty())
+            app.launcher = {"uwsm-app", "--", "gtk-launch", "--", app.id + ".desktop"};
+        else if (entry["terminal"].toBool())
+            app.launcher = QStringList{"omarchy-launch-tui"} + command;
+        else
+            app.launcher = QStringList{"uwsm-app", "--"} + command;
+
+        seen.insert(app.id);
+        apps << app;
+    }
+    // No apps at all is a shell that hasn't found them yet.
+    return !apps.isEmpty();
+}
+
 void Apps::reload()
 {
-    const auto watched = m_watcher.directories();
+    const auto watched = m_watcher.directories() + m_watcher.files();
     if (!watched.isEmpty())
         m_watcher.removePaths(watched);
 
-    QSet<QString> seen;
     QList<App> apps;
-    for (const QString &directory : std::as_const(m_directories)) {
-        if (!QFileInfo::exists(directory))
-            continue;
-        m_watcher.addPath(directory);
-        const QDir dir(directory);
-        for (const QString &entry : dir.entryList({"*.desktop"}, QDir::Files)) {
-            const QString id = QFileInfo(entry).completeBaseName();
-            if (seen.contains(id))
+    // Watched with a catalog too: an install after the shell died is what
+    // shows that the catalog is out of date.
+    for (const QString &directory : std::as_const(m_directories))
+        if (QFileInfo::exists(directory))
+            m_watcher.addPath(directory);
+    if (!readCatalog(apps)) {
+        QSet<QString> seen;
+        for (const QString &directory : std::as_const(m_directories)) {
+            if (!QFileInfo::exists(directory))
                 continue;
-            seen.insert(id);
-            App app;
-            if (parse(dir.filePath(entry), m_language, &app))
-                apps << app;
+            const QDir dir(directory);
+            for (const QString &entry : dir.entryList({"*.desktop"}, QDir::Files)) {
+                const QString id = QFileInfo(entry).completeBaseName();
+                if (seen.contains(id))
+                    continue;
+                seen.insert(id);
+                App app;
+                if (parse(dir.filePath(entry), m_language, &app))
+                    apps << app;
+            }
         }
     }
 

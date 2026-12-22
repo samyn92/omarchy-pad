@@ -591,7 +591,14 @@ void Stage::launch(const QVariantMap &plan, const QString &appId, qreal fraction
         return;
     }
     // Launched the way Omarchy launches apps, as their own systemd units.
-    const QString command = "uwsm-app -- " + app->command;
+    QString command = "uwsm-app -- " + app->command;
+    if (!app->launcher.isEmpty()) {
+        // Preserve argument boundaries when passing the command through the compositor.
+        QStringList quoted;
+        for (QString argument : app->launcher)
+            quoted << "'" + argument.replace("'", "'\\''") + "'";
+        command = quoted.join(' ');
+    }
     const QString edge = plan.value("edge").toString();
 
     m_pending.clear();

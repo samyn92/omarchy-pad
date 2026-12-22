@@ -7,6 +7,7 @@
 #include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QStandardPaths>
+#include <QSaveFile>
 #include <QQmlContext>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -462,6 +463,84 @@ private slots:
         Apps apps({dir.path()}, "en");
         QCOMPARE(apps.rowCount(), 1);
         QCOMPARE(apps.name("web"), QString("Web"));
+    }
+
+    void appsFollowTheOmarchyCatalog()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        write(dir.path() + "/fallback.desktop", "[Desktop Entry]\nType=Application\nName=Fallback\nExec=example\n");
+        QTemporaryDir runtime;
+        QVERIFY(runtime.isValid());
+        const QString path = runtime.path() + "/catalog.json";
+        Apps apps({dir.path()}, "en", nullptr, path);
+        QCOMPARE(apps.name("fallback"), QString("Fallback"));
+
+        const QByteArray json = "{\"pid\":" + QByteArray::number(QCoreApplication::applicationPid()) + ",\"apps\":"
+            "[{\"id\":\"visible\",\"name\":\"Visible\",\"icon\":\"themed\","
+            "\"iconSource\":\"file:///tmp/visible.svg\",\"command\":[\"visible\",\"a b\"],\"terminal\":false},"
+            "{\"id\":\"bus\",\"name\":\"Bus\",\"command\":[]},"
+            "{\"id\":\"terminal\",\"name\":\"Terminal\",\"icon\":\"terminal\","
+            "\"iconSource\":\"https://example.test/terminal.svg\","
+            "\"command\":[\"top\",\"--arg=two words\"],\"terminal\":true}]}";
+        QSaveFile catalog(path);
+        QVERIFY(catalog.open(QIODevice::WriteOnly));
+        QCOMPARE(catalog.write(json), json.size());
+        QVERIFY(catalog.commit());
+
+        QTRY_COMPARE(apps.rowCount(), 3);
+        QVERIFY(!apps.find("fallback"));
+        QCOMPARE(apps.icon("visible"), QString("file:///tmp/visible.svg"));
+        QCOMPARE(apps.icon("terminal"), QString("terminal"));
+        QCOMPARE(apps.find("visible")->launcher,
+                 (QStringList{"uwsm-app", "--", "visible", "a b"}));
+        QCOMPARE(apps.find("bus")->launcher, (QStringList{"uwsm-app", "--", "gtk-launch", "--", "bus.desktop"}));
+        QCOMPARE(apps.find("terminal")->launcher,
+                 (QStringList{"omarchy-launch-tui", "top", "--arg=two words"}));
+
+        QVERIFY(catalog.open(QIODevice::WriteOnly));
+        QVERIFY(catalog.write("{\"pid\":" + QByteArray::number(QCoreApplication::applicationPid()) + ",\"apps\":[]}") > 0);
+        QVERIFY(catalog.commit());
+        QTRY_COMPARE(apps.name("fallback"), QString("Fallback"));
+
+        QVERIFY(catalog.open(QIODevice::WriteOnly));
+        QCOMPARE(catalog.write(json), json.size());
+        QVERIFY(catalog.commit());
+        QTRY_COMPARE(apps.rowCount(), 3);
+
+        QVERIFY(catalog.open(QIODevice::WriteOnly));
+        QCOMPARE(catalog.write("invalid"), 7);
+        QVERIFY(catalog.commit());
+        QTRY_COMPARE(apps.name("fallback"), QString("Fallback"));
+
+        QVERIFY(catalog.open(QIODevice::WriteOnly));
+        QCOMPARE(catalog.write(json), json.size());
+        QVERIFY(catalog.commit());
+        QTRY_COMPARE(apps.rowCount(), 3);
+
+        QVERIFY(QFile::remove(path));
+        QTRY_COMPARE(apps.name("fallback"), QString("Fallback"));
+    }
+
+    // The file outlives a shell that crashed; the next install shows it.
+    void aCatalogFromADeadShellIsLeftAlone()
+    {
+        QTemporaryDir dir, runtime;
+        QVERIFY(dir.isValid() && runtime.isValid());
+        write(dir.path() + "/one.desktop", "[Desktop Entry]\nType=Application\nName=One\nExec=one\n");
+        QProcess shell;
+        shell.start("sleep", {"60"});
+        QVERIFY(shell.waitForStarted());
+        write(runtime.path() + "/catalog.json", "{\"pid\":" + QByteArray::number(shell.processId())
+                  + ",\"apps\":[{\"id\":\"menu\",\"name\":\"Menu\",\"command\":[\"menu\"]}]}");
+        Apps apps({dir.path()}, "en", nullptr, runtime.path() + "/catalog.json");
+        QCOMPARE(apps.name("menu"), QString("Menu"));
+
+        shell.kill();
+        QVERIFY(shell.waitForFinished());
+        write(dir.path() + "/two.desktop", "[Desktop Entry]\nType=Application\nName=Two\nExec=two\n");
+        QTRY_COMPARE(apps.name("two"), QString("Two"));
+        QVERIFY(!apps.find("menu"));
     }
 
     // The launcher's rows, made up from the apps until one is moved.
