@@ -76,9 +76,17 @@ bool Pointer::rightClick(const QPointF &at, const QRectF &layout)
     if (fx < 0 || fx > 1 || fy < 0 || fy > 1)
         return false;
     const uint32_t t = now();
-    zwlr_virtual_pointer_v1_motion_absolute(m_pointer, t, uint32_t(std::lround(fx * Extent)),
-                                            uint32_t(std::lround(fy * Extent)), Extent, Extent);
-    zwlr_virtual_pointer_v1_frame(m_pointer);
+    const auto move = [&](double x) {
+        zwlr_virtual_pointer_v1_motion_absolute(m_pointer, t, uint32_t(std::lround(x * Extent)),
+                                                uint32_t(std::lround(fy * Extent)), Extent, Extent);
+        zwlr_virtual_pointer_v1_frame(m_pointer);
+    };
+    // A touch can put the compositor cursor at the target without sending
+    // pointer motion to the app. Make the final move nonzero so the app gets
+    // the click position even when the compositor cursor is already there.
+    const double onePixel = 1.0 / layout.width();
+    move(fx < 0.5 ? fx + onePixel : fx - onePixel);
+    move(fx);
     zwlr_virtual_pointer_v1_button(m_pointer, t, BTN_RIGHT, WL_POINTER_BUTTON_STATE_PRESSED);
     zwlr_virtual_pointer_v1_frame(m_pointer);
     zwlr_virtual_pointer_v1_button(m_pointer, t + 1, BTN_RIGHT, WL_POINTER_BUTTON_STATE_RELEASED);
