@@ -14,7 +14,8 @@ Item {
     if (!library) return ""
     const entries = library.sortedEntries("").map(row => {
       const entry = row.entry
-      const command = Array.from(entry.command || [])
+      // Without the field codes, which stand for files a shelf never passes.
+      const command = Array.from(entry.command || []).filter(word => !/^%[a-zA-Z]$/.test(word))
       return {
         id: entry.id,
         name: library.entryName(entry),
@@ -22,14 +23,21 @@ Item {
         iconSource: library.iconSource(entry.icon),
         categories: Array.from(entry.categories || []),
         webApp: command[0] === "omarchy-launch-webapp",
-        terminal: entry.runInTerminal ? command.filter(word => !/^%[a-zA-Z]$/.test(word)) : []
+        command: command,
+        terminal: !!entry.runInTerminal
       }
     })
-    return JSON.stringify(entries)
+    // Stage uses the catalog only while the shell that wrote it runs: a shell
+    // that crashes can't take its file away.
+    return JSON.stringify({ pid: Quickshell.processId, apps: entries })
   }
 
   onPayloadChanged: refresh.restart()
   Component.onCompleted: refresh.restart()
+  // Turned off while the shell goes on running: Stage goes back to its own list.
+  Component.onDestruction: {
+    if (catalog.path) Quickshell.execDetached(["rm", "-f", "--", catalog.path])
+  }
 
   Connections {
     target: root.library

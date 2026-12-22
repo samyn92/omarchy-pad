@@ -45,8 +45,9 @@ size; tap beside the launcher to put things back.
 
 When the Omarchy Pad shell is running, both shelves use the Omarchy Apps
 menu's entries and resolved icons. Stage uses its own desktop-file list
-until the shell publishes the catalog, and falls back to it if the catalog
-goes away or cannot be read. The app rows and their order remain editable.
+until the shell publishes the catalog, and goes back to it when the catalog is
+gone, cannot be read, or was left behind by a shell that no longer runs (seen
+at the next install or removal). The app rows and their order remain editable.
 
 The launcher shows the apps in rows, one kind of app a row, each scrolling
 sideways; the rows scroll up and down. Until you arrange them they are made
