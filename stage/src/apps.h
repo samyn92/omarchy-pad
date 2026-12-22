@@ -4,9 +4,8 @@
 #include <QFileSystemWatcher>
 #include <QTimer>
 
-// The apps the launcher offers, read from the .desktop files the way app
-// launchers do: hidden and terminal-only entries left out, names in the
-// user's language, sorted by name. Follows installs and removals live.
+// Apps from Omarchy's menu when the Pad shell exports it, otherwise read
+// from .desktop files. Follows installs and removals live.
 class QProcess;
 
 class Apps : public QAbstractListModel {
@@ -30,13 +29,16 @@ public:
         QString name;
         QString icon;
         QString command;   // Exec with its field codes taken out
+        QStringList launcher; // Omarchy's launcher and its separate arguments
         QStringList categories;
         bool webApp = false;   // one of Omarchy's web apps (omarchy-launch-webapp)
     };
 
     // Searched in order; an id found earlier hides the same id later, as in
     // the XDG spec. Empty means the user's and the system's directories.
-    explicit Apps(const QStringList &directories = {}, const QString &language = {}, QObject *parent = nullptr);
+    // An explicit catalog path lets tests supply a catalog with their desktop files.
+    explicit Apps(const QStringList &directories = {}, const QString &language = {}, QObject *parent = nullptr,
+                  const QString &catalogPath = {});
 
     int rowCount(const QModelIndex &parent = {}) const override;
     QVariant data(const QModelIndex &index, int role) const override;
@@ -64,6 +66,7 @@ signals:
 
 private:
     void reload();
+    bool readCatalog(QList<App> &apps);
     void useIconTheme(const QString &wanted);
     // Watches the folders icons are installed to: the theme's and hicolor's
     // in each search path, and the unthemed fallbacks such as pixmaps.
@@ -72,6 +75,7 @@ private:
 
     QStringList m_directories;
     QString m_language;
+    QString m_catalogPath;
     QList<App> m_apps;
     QFileSystemWatcher m_watcher;
     QTimer m_debounce;

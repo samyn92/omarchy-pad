@@ -42,6 +42,8 @@ Item {
     }
 
     function iconUrl(name) {
+        if (name && name.startsWith("file:"))
+            return name
         return name ? "image://icon/" + name + "?" + apps.iconKey : ""
     }
 

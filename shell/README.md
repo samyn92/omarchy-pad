@@ -61,6 +61,12 @@ closes it. The buttons run what Omarchy's power menu runs. It does not open on
 the lock screen, which covers everything else. `power/tests/try --check` taps
 it in a nested Hyprland with fake Omarchy commands.
 
+## Stage Apps (`omarchy-pad.stage-apps`)
+
+Shares the visible entries and icons from Omarchy's Apps menu with Stage.
+Both shelves use the catalog when the shell provides one. The menu and
+shelves still arrange their apps independently.
+
 ## Installing
 
 ```bash

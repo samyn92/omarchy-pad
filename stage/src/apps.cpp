@@ -5,11 +5,15 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QIcon>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QLocale>
 #include <QProcess>
 #include <QSet>
 #include <QStandardPaths>
 #include <QTextStream>
+#include <QUrl>
 #include <algorithm>
 
 static QStringList defaultDirectories()
@@ -21,15 +25,20 @@ static QStringList defaultDirectories()
     return directories;
 }
 
-Apps::Apps(const QStringList &directories, const QString &language, QObject *parent)
+Apps::Apps(const QStringList &directories, const QString &language, QObject *parent, const QString &catalogPath)
     : QAbstractListModel(parent),
       m_directories(directories.isEmpty() ? defaultDirectories() : directories),
-      m_language(language.isEmpty() ? QLocale().name() : language)
+      m_language(language.isEmpty() ? QLocale().name() : language),
+      m_catalogPath(catalogPath)
 {
+    const QString runtime = qEnvironmentVariable("XDG_RUNTIME_DIR");
+    if (m_catalogPath.isEmpty() && directories.isEmpty() && !runtime.isEmpty())
+        m_catalogPath = runtime + "/omarchy-pad-stage-apps.json";
     m_debounce.setSingleShot(true);
     m_debounce.setInterval(300);
     connect(&m_debounce, &QTimer::timeout, this, &Apps::reload);
     connect(&m_watcher, &QFileSystemWatcher::directoryChanged, this, [this] { m_debounce.start(); });
+    connect(&m_watcher, &QFileSystemWatcher::fileChanged, this, [this] { m_debounce.start(); });
     // pacman's icon cache hook runs after the files are in, so an install
     // can change the icon folders after the apps' reload has been done.
     m_iconDebounce.setSingleShot(true);
@@ -130,27 +139,74 @@ bool Apps::parse(const QString &path, const QString &language, App *app)
     return !app->command.isEmpty();
 }
 
+bool Apps::readCatalog(QList<App> &apps)
+{
+    if (m_catalogPath.isEmpty())
+        return false;
+
+    QFile catalog(m_catalogPath);
+    if (!catalog.open(QIODevice::ReadOnly)) {
+        // The shell can start after Stage. Watch for its first atomic write.
+        m_watcher.addPath(QFileInfo(catalog).absolutePath());
+        return false;
+    }
+    m_watcher.addPath(m_catalogPath);
+    const auto document = QJsonDocument::fromJson(catalog.readAll());
+    if (!document.isArray())
+        return false;
+    const auto entries = document.array();
+    QSet<QString> seen;
+    for (const auto &value : entries) {
+        const auto entry = value.toObject();
+        App app;
+        app.id = entry["id"].toString();
+        app.name = entry["name"].toString();
+        if (app.id.isEmpty() || app.id.contains('/') || app.name.isEmpty() || seen.contains(app.id))
+            continue;
+
+        const QUrl iconSource(entry["iconSource"].toString());
+        app.icon = iconSource.isLocalFile() ? iconSource.toString() : entry["icon"].toString();
+        app.webApp = entry["webApp"].toBool();
+        for (const auto &category : entry["categories"].toArray())
+            app.categories << category.toString();
+
+        QStringList terminal;
+        for (const auto &argument : entry["terminal"].toArray())
+            terminal << argument.toString();
+        if (terminal.isEmpty())
+            app.launcher = {"uwsm-app", "--", "gtk-launch", "--", app.id + ".desktop"};
+        else
+            app.launcher = QStringList{"omarchy-launch-tui"} + terminal;
+
+        seen.insert(app.id);
+        apps << app;
+    }
+    return true;
+}
+
 void Apps::reload()
 {
-    const auto watched = m_watcher.directories();
+    const auto watched = m_watcher.directories() + m_watcher.files();
     if (!watched.isEmpty())
         m_watcher.removePaths(watched);
 
-    QSet<QString> seen;
     QList<App> apps;
-    for (const QString &directory : std::as_const(m_directories)) {
-        if (!QFileInfo::exists(directory))
-            continue;
-        m_watcher.addPath(directory);
-        const QDir dir(directory);
-        for (const QString &entry : dir.entryList({"*.desktop"}, QDir::Files)) {
-            const QString id = QFileInfo(entry).completeBaseName();
-            if (seen.contains(id))
+    if (!readCatalog(apps)) {
+        QSet<QString> seen;
+        for (const QString &directory : std::as_const(m_directories)) {
+            if (!QFileInfo::exists(directory))
                 continue;
-            seen.insert(id);
-            App app;
-            if (parse(dir.filePath(entry), m_language, &app))
-                apps << app;
+            m_watcher.addPath(directory);
+            const QDir dir(directory);
+            for (const QString &entry : dir.entryList({"*.desktop"}, QDir::Files)) {
+                const QString id = QFileInfo(entry).completeBaseName();
+                if (seen.contains(id))
+                    continue;
+                seen.insert(id);
+                App app;
+                if (parse(dir.filePath(entry), m_language, &app))
+                    apps << app;
+            }
         }
     }
 

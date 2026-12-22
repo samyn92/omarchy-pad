@@ -128,6 +128,8 @@ Window {
     // count of installs are in the URL, so a theme switch or an app installed
     // loads the icons anew.
     function iconUrl(name) {
+        if (name && name.startsWith("file:"))
+            return name
         return name ? "image://icon/" + name + "?" + apps.iconKey : ""
     }
 

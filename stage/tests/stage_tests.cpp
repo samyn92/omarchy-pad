@@ -7,6 +7,7 @@
 #include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QStandardPaths>
+#include <QSaveFile>
 #include <QQmlContext>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -462,6 +463,54 @@ private slots:
         Apps apps({dir.path()}, "en");
         QCOMPARE(apps.rowCount(), 1);
         QCOMPARE(apps.name("web"), QString("Web"));
+    }
+
+    void appsFollowTheOmarchyCatalog()
+    {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        write(dir.path() + "/fallback.desktop", "[Desktop Entry]\nType=Application\nName=Fallback\nExec=example\n");
+        const QString path = dir.path() + "/catalog.json";
+        Apps apps({dir.path()}, "en", nullptr, path);
+        QCOMPARE(apps.name("fallback"), QString("Fallback"));
+
+        const QByteArray json =
+            "[{\"id\":\"visible\",\"name\":\"Visible\",\"icon\":\"themed\","
+            "\"iconSource\":\"file:///tmp/visible.svg\"},"
+            "{\"id\":\"terminal\",\"name\":\"Terminal\",\"icon\":\"terminal\","
+            "\"iconSource\":\"https://example.test/terminal.svg\","
+            "\"terminal\":[\"top\",\"--arg=two words\"]}]";
+        QSaveFile catalog(path);
+        QVERIFY(catalog.open(QIODevice::WriteOnly));
+        QCOMPARE(catalog.write(json), json.size());
+        QVERIFY(catalog.commit());
+
+        QTRY_COMPARE(apps.rowCount(), 2);
+        QVERIFY(!apps.find("fallback"));
+        QCOMPARE(apps.icon("visible"), QString("file:///tmp/visible.svg"));
+        QCOMPARE(apps.icon("terminal"), QString("terminal"));
+        QCOMPARE(apps.find("visible")->launcher,
+                 (QStringList{"uwsm-app", "--", "gtk-launch", "--", "visible.desktop"}));
+        QCOMPARE(apps.find("terminal")->launcher,
+                 (QStringList{"omarchy-launch-tui", "top", "--arg=two words"}));
+
+        QVERIFY(catalog.open(QIODevice::WriteOnly));
+        QCOMPARE(catalog.write("[]"), 2);
+        QVERIFY(catalog.commit());
+        QTRY_COMPARE(apps.rowCount(), 0);
+
+        QVERIFY(catalog.open(QIODevice::WriteOnly));
+        QCOMPARE(catalog.write("invalid"), 7);
+        QVERIFY(catalog.commit());
+        QTRY_COMPARE(apps.name("fallback"), QString("Fallback"));
+
+        QVERIFY(catalog.open(QIODevice::WriteOnly));
+        QCOMPARE(catalog.write(json), json.size());
+        QVERIFY(catalog.commit());
+        QTRY_COMPARE(apps.rowCount(), 2);
+
+        QVERIFY(QFile::remove(path));
+        QTRY_COMPARE(apps.name("fallback"), QString("Fallback"));
     }
 
     // The launcher's rows, made up from the apps until one is moved.
