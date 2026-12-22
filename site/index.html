@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Omarchy Pad</title>
+<meta name="description" content="Omarchy on a tablet, by touch: edge swipes, an on-screen keyboard, pull-down drawers and a lock screen that needs no keyboard attached.">
+<meta name="theme-color" content="#13141c">
+<meta property="og:title" content="Omarchy Pad">
+<meta property="og:description" content="Omarchy on a tablet, by touch.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://samyn92.github.io/omarchy-pad/">
+<meta property="og:image" content="https://samyn92.github.io/omarchy-pad/shots/split.webp">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='6' width='26' height='20' rx='3' fill='%231a1b26' stroke='%237aa2f7' stroke-width='2.5'/%3E%3Cpath d='M20 7v18' stroke='%237aa2f7' stroke-width='2.5'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --ground: #13141c; --panel: #1a1b26; --line: #2c3047;
+    --text: #c0caf5; --soft: #9aa5ce; --accent: #7aa2f7; --dusk: #f7768e;
+    --mono: ui-monospace, "JetBrains Mono", "SF Mono", Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box }
+  body { margin: 0; background: var(--ground); color: var(--text); font: 17px/1.6 var(--sans) }
+  img { display: block; width: 100%; height: auto }
+  a { color: var(--accent); text-underline-offset: 3px }
+  a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px }
+  .wrap { width: min(1180px, 100% - 40px); margin-inline: auto }
+
+  header { display: flex; justify-content: space-between; align-items: center; padding: 20px 0; font: 15px var(--mono) }
+  header a { color: var(--soft); text-decoration: none }
+  header a:hover { color: var(--text) }
+
+  h1, h2 { line-height: 1.08; letter-spacing: -.025em; text-wrap: balance; margin: 0 }
+  h1 { font-size: clamp(2.5rem, 6.4vw, 4.6rem); max-width: 13ch }
+  h2 { font-size: clamp(1.7rem, 3.4vw, 2.5rem) }
+  h3 { font-size: 1.12rem; margin: 18px 0 4px }
+  p { margin: 0; color: var(--soft); max-width: 60ch; text-wrap: pretty }
+
+  .hero { padding: clamp(36px, 7vw, 84px) 0 clamp(36px, 5vw, 60px) }
+  .hero p { font-size: 1.2rem; margin: 22px 0 28px; max-width: 48ch }
+  .button { display: inline-block; padding: 12px 20px; background: var(--accent); color: #10111a; font-weight: 600; text-decoration: none; border-radius: 4px }
+  .button:hover { background: #9ab8fb }
+
+  /* The tablet around a picture */
+  .pad { background: #08080c; border: 1px solid #353a55; border-radius: 26px; padding: clamp(8px, 1.3vw, 15px) }
+  .pad img { border-radius: 12px }
+
+  section { padding: clamp(56px, 9vw, 112px) 0 0 }
+  section > p { margin-top: 14px }
+  .pair { display: grid; grid-template-columns: repeat(2, 1fr); gap: 44px 32px; margin-top: 36px }
+  .pair .pad { border-radius: 20px; padding: 9px }
+  .pair .pad img { border-radius: 10px }
+  figure { margin: 0 }
+  figcaption p { font-size: 1rem }
+
+  table { width: 100%; border-collapse: collapse; margin-top: 34px }
+  th, td { text-align: left; vertical-align: top; padding: 13px 0; border-top: 1px solid var(--line) }
+  th { font-weight: 600; width: 44%; padding-right: 28px }
+  td { color: var(--soft) }
+
+  pre { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 18px 20px; margin: 26px 0; overflow-x: auto; font: 15px/1.6 var(--mono) }
+  code { font-family: var(--mono); font-size: .92em; color: var(--text) }
+  footer { margin-top: clamp(64px, 9vw, 112px); padding: 26px 0 44px; border-top: 1px solid var(--line); font-size: .95rem }
+  footer p { max-width: none }
+
+  @media (max-width: 720px) {
+    .pair { grid-template-columns: 1fr }
+    .pad { border-radius: 16px }
+    th, td { display: block; width: auto; padding-right: 0 }
+    td { border: 0; padding-top: 0 }
+    th { padding-bottom: 2px }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <span>Omarchy Pad</span>
+    <a href="https://github.com/samyn92/omarchy-pad">GitHub</a>
+  </header>
+
+  <main>
+    <div class="hero">
+      <h1>Omarchy, held in two hands</h1>
+      <p>Omarchy Pad puts touch on top of <a href="https://omarchy.org">Omarchy</a>, so a tablet works with nothing
+        attached. It is the same desktop, with its own keyboard, gestures and drawers.</p>
+      <a class="button" href="https://github.com/samyn92/omarchy-pad">See it on GitHub</a>
+    </div>
+    <div class="pad"><img src="shots/desktop.webp" width="1696" height="1200" alt="An article and a note side by side on the tablet, under a slim status bar"></div>
+
+    <section>
+      <h2>Windows follow your fingers</h2>
+      <p>Nothing to aim at and no title bars. The white discs in the pictures are fingers.</p>
+      <div class="pair">
+        <figure>
+          <div class="pad"><img loading="lazy" src="shots/split.webp" width="1696" height="1200" alt="A finger dragging in from the right edge, with app icons in rows filling the room beside the article"></div>
+          <figcaption><h3>Drag in from the right edge</h3><p>The window makes room for your apps. Let go where you like the split, then tap the app that goes there.</p></figcaption>
+        </figure>
+        <figure>
+          <div class="pad"><img loading="lazy" src="shots/carry.webp" width="1696" height="1200" alt="A small picture of a note under two fingers, with the left half of the screen lit up to receive it"></div>
+          <figcaption><h3>Hold two fingers on a window</h3><p>It lifts off. Carry it to a side of another window, or to a workspace in the strip along the top.</p></figcaption>
+        </figure>
+        <figure>
+          <div class="pad"><img loading="lazy" src="shots/console.webp" width="1696" height="1200" alt="A terminal coming down over the dimmed article, following two fingers"></div>
+          <figcaption><h3>Pull two fingers down from the bar</h3><p>The scratchpad comes down over everything. Push it back up when you are done.</p></figcaption>
+        </figure>
+        <figure>
+          <div class="pad"><img loading="lazy" src="shots/themes.webp" width="1696" height="1200" alt="Omarchy's themes as a row of pictures, with Tokyo Night in the middle"></div>
+          <figcaption><h3>Swipe through the themes</h3><p>Omarchy's theme and background picker takes a finger too. Everything here follows the theme you pick.</p></figcaption>
+        </figure>
+      </div>
+      <table>
+        <tr><th>Three fingers sideways</th><td>Go to the next or previous workspace</td></tr>
+        <tr><th>Three fingers up</th><td>Maximize the window</td></tr>
+        <tr><th>Two fingers pulled down on a window</th><td>Close it</td></tr>
+        <tr><th>Three fingers pinched in, or spread out</th><td>Copy, or paste</td></tr>
+        <tr><th>One finger held still</th><td>Right click</td></tr>
+        <tr><th>Hold the line between two windows, then drag</th><td>Resize both</td></tr>
+      </table>
+    </section>
+
+    <section>
+      <h2>A keyboard you can type on</h2>
+      <p>It comes up when you tap a text field and stays away while a real keyboard is connected. Hold a letter for its
+        accents, or slide on the space bar to move the cursor.</p>
+      <div class="pair">
+        <figure>
+          <div class="pad"><img loading="lazy" src="shots/keyboard.webp" width="1696" height="1200" alt="A full keyboard with number row, ctrl, alt, esc and arrows along the bottom, under a note"></div>
+          <figcaption><h3>Docked</h3><p>Full size, with a number row, ctrl, alt, esc and arrows. Windows move up to make room.</p></figcaption>
+        </figure>
+        <figure>
+          <div class="pad"><img loading="lazy" src="shots/floating.webp" width="1696" height="1200" alt="A phone-sized keyboard floating over a terminal"></div>
+          <figcaption><h3>Floating</h3><p>Pinch the keyboard and it shrinks to one you can drag anywhere and type on with one finger.</p></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section>
+      <h2>Settings under the bar</h2>
+      <p>Pull down from the right third of the bar for quick settings, the left third for notifications, and the middle
+        for Omarchy's menu.</p>
+      <div class="pair">
+        <figure>
+          <div class="pad"><img loading="lazy" src="shots/quick-settings.webp" width="1696" height="1200" alt="Quick settings with Wi-Fi, Bluetooth, brightness, volume and a grid of switches"></div>
+          <figcaption><h3>Quick settings</h3><p>Brightness, volume, rotation lock, night light, screenshots and more.</p></figcaption>
+        </figure>
+        <figure>
+          <div class="pad"><img loading="lazy" src="shots/notifications.webp" width="1696" height="1200" alt="A list of notifications, some of them stacked by app"></div>
+          <figcaption><h3>Notifications</h3><p>Stacked by app. Swipe one away, or tap a stack to open it.</p></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section>
+      <h2>No keyboard from the first boot</h2>
+      <p>Setting up, unlocking and switching off all work by touch.</p>
+      <div class="pair">
+        <figure>
+          <div class="pad"><img loading="lazy" src="shots/setup.webp" width="1280" height="900" alt="Choosing a username during setup, with an on-screen keyboard"></div>
+          <figcaption><h3>Set it up</h3><p>On an install image, Omarchy's own setup questions come as a form with keys under it.</p></figcaption>
+        </figure>
+        <figure>
+          <div class="pad"><img loading="lazy" src="shots/lock.webp" width="1696" height="1200" alt="The lock screen's password field above an on-screen keyboard"></div>
+          <figcaption><h3>Unlock it</h3><p>Omarchy's lock screen with the keyboard built in. This part is still a prototype.</p></figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section>
+      <h2>What it runs on</h2>
+      <p>It is developed on a OnePlus Pad 4 and meant for any touch tablet that runs Omarchy. The published packages are
+        for aarch64. What one tablet's hardware needs, such as its kernel and firmware, comes from a separate device
+        package.</p>
+      <pre>[omarchy-pad]
+SigLevel = Required DatabaseRequired
+Server = https://samyn92.github.io/omarchy-pad/$repo/stable/$arch</pre>
+      <p>The packages are signed. The <a href="https://github.com/samyn92/omarchy-pad#installing">README</a> explains
+        installing, building from source and going back.</p>
+    </section>
+  </main>
+
+  <footer><p>Open source under the MIT licence. Everything shown in the pictures is made up.</p></footer>
+</div>
+</body>
+</html>

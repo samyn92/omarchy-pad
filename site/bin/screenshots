@@ -1,0 +1,384 @@
+#!/bin/bash
+
+# Takes the pictures in site/shots, for the README and the GitHub page, in a
+# nested Hyprland that shows no window: this checkout's stage, floatkey, shell
+# plugins, lock and first-boot form, on a screen the size of the OnePlus Pad 4's.
+#
+#   site/bin/screenshots            all of them
+#   site/bin/screenshots NAME...    only these: see the scenes at the end
+#   site/bin/screenshots --keep ... leave the session running afterwards
+#
+# All of them take about a minute and a half. Sessions don't share anything, so
+# two at once, each with half the names, take half that.
+#
+# Build floatkey, stage and firstboot/form first (their bin/build).
+#
+# The pictures are public, so nothing of whoever takes them may be in them. The
+# session has a home, a runtime directory and a D-Bus session of its own: no
+# real files, apps, notifications, clipboard, history or theme. What the drawers
+# would ask the machine (the Wi-Fi's name, Bluetooth devices) is answered by
+# stand-ins. Look every picture over before committing it all the same.
+
+set -uo pipefail
+
+# Its own session bus, so no app here finds the real keyring or notifications.
+if [[ -z ${SHOTS_BUS:-} ]]; then
+  SHOTS_BUS=1 exec dbus-run-session --config-file="$(dirname "$0")/../harness/bus.conf" -- "$0" "$@"
+fi
+
+root=$(cd "$(dirname "$0")/../.." && pwd)
+site=$root/site
+out=$site/shots
+export OMARCHY_PATH=${OMARCHY_PATH:-/usr/share/omarchy}
+floatkey=$root/floatkey/build/floatkey
+stage=$root/stage/build/stage
+form=$root/firstboot/form/build/omarchy-pad-owner-form
+theme=tokyo-night
+wallpaper=$OMARCHY_PATH/themes/$theme/backgrounds/1-winding-road.webp
+
+keep=false
+[[ ${1:-} == --keep ]] && { keep=true; shift; }
+
+for bin in "$floatkey" "$stage" "$form"; do
+  [[ -x $bin ]] || { echo "No build at $bin: run its bin/build first" >&2; exit 2; }
+done
+for tool in start-hyprland hyprctl jq foot chromium omawrite quickshell grim magick; do
+  command -v "$tool" >/dev/null || { echo "Needs $tool" >&2; exit 2; }
+done
+[[ -n ${WAYLAND_DISPLAY:-} ]] || { echo "Run it inside a Wayland session" >&2; exit 2; }
+
+# The session's runtime directory has as short a name as it can: Hyprland's
+# socket in it only just fits the 107 characters a socket's path may have.
+real_runtime=${XDG_RUNTIME_DIR:?}
+host_display=$real_runtime/$WAYLAND_DISPLAY
+run=$(mktemp -d "$real_runtime/sXXXXX")
+work=$run/shots
+home=$work/home
+mkdir -p "$home"/{.config/omarchy,.local/share,.local/state/omarchy/current/next-theme,.cache} \
+  "$work"/{bin,omarchy/bin,state,notifications,data/applications,shell/plugins,lock/plugins,pam}
+
+hyprland_pid=""
+cleanup() {
+  [[ $keep == true ]] && { echo "Left running, in $work"; return; }
+  [[ -n $hyprland_pid ]] && kill "$hyprland_pid" 2>/dev/null
+  # Chromium outlives its compositor for a moment and still writes its profile.
+  sleep 0.5
+  jobs -p | xargs -r kill 2>/dev/null
+  wait 2>/dev/null
+  rm -rf "$run"
+}
+trap cleanup EXIT
+
+# ---- a home of its own ----------------------------------------------------
+
+export HOME=$home USER=pad LOGNAME=pad HOSTNAME=pad LANG=en_US.UTF-8 TZ=UTC
+export XDG_CONFIG_HOME=$home/.config XDG_STATE_HOME=$home/.local/state XDG_CACHE_HOME=$home/.cache
+export XDG_DATA_HOME=$home/.local/share XDG_RUNTIME_DIR=$run
+export QT_IM_MODULE=none GTK_IM_MODULE=none QT_QPA_PLATFORM=wayland XDG_CURRENT_DESKTOP=Hyprland
+unset DISPLAY LC_ALL LC_TIME LC_NUMERIC LC_MESSAGES LANGUAGE HYPRLAND_INSTANCE_SIGNATURE SUPERWHISPER_RUNTIME
+
+current=$XDG_STATE_HOME/omarchy/current
+cp -r "$OMARCHY_PATH/themes/$theme/." "$current/next-theme/"
+omarchy-theme-set-templates
+mv "$current/next-theme" "$current/theme"
+echo "$theme" >"$current/theme.name"
+ln -s "$wallpaper" "$current/background"
+
+# Only apps anyone on Omarchy could have: the launcher shows what is here.
+for app in chromium foot omawrite omacalc omacut omaview hype folio monologue signed flowtunes obsidian mpv \
+  localsend libreoffice-writer libreoffice-calc libreoffice-impress omarchy-pad-camera org.gnome.Papers \
+  org.gnome.DiskUtility system-config-printer; do
+  [[ -f /usr/share/applications/$app.desktop ]] && cp "/usr/share/applications/$app.desktop" "$work/data/applications/"
+done
+for dir in /usr/share/*/; do
+  [[ $dir == /usr/share/applications/ ]] || ln -s "${dir%/}" "$work/data/"
+done
+export XDG_DATA_DIRS=$work/data
+echo '{"dock":{"pinned":["chromium","omawrite","foot","folio","omarchy-pad-camera","obsidian"]}}' \
+  >"$XDG_CONFIG_HOME/omarchy/shell.json"
+
+# ---- what the apps show ---------------------------------------------------
+
+cat >"$home/Trip notes.md" <<'MD'
+# A weekend in the hills
+
+Leave early and take the slow road over the pass.
+The light is best just before seven.
+
+## Pack
+
+- Tablet, charged, no keyboard
+- Thermos and the good mugs
+- Rain jackets, just in case
+
+## On the way
+
+1. Coffee at the old mill
+2. Lunch by the lake
+3. Photos from the second bend
+MD
+
+cat >"$work/reader.html" <<HTML
+<!doctype html><meta charset="utf-8"><title>The slow road</title>
+<style>
+  body { margin: 0; background: #1a1b26; color: #c0caf5; font: 19px/1.65 "Inter", "Noto Sans", sans-serif }
+  .top { height: 46vh; background: url("file://$wallpaper") center 70%/cover }
+  main { max-width: 620px; margin: 0 auto; padding: 34px 36px }
+  h1 { font-size: 42px; line-height: 1.1; margin: 0 0 14px; letter-spacing: -.02em }
+  .by { color: #7aa2f7; font-size: 15px; margin-bottom: 22px }
+  p { margin: 0 0 18px; color: #a9b1d6 }
+</style>
+<div class="top"></div>
+<main><h1>The slow road over the pass</h1><div class="by">Field notes · 4 minute read</div>
+<p>There is a faster way through the valley, and nobody who has taken the old road ever mentions it. It climbs in
+long, patient bends, and every one of them opens on a different evening.</p>
+<p>Bring something warm to drink. Stop at the second bend, where the wall is low enough to sit on, and wait. The hills
+turn from violet to blue, one ridge at a time, and the road below lights up like a river.</p>
+<p>By the time you reach the top it is dark, and that is rather the point.</p></main>
+HTML
+
+cat >"$work/terminal.sh" <<'SH'
+b=$'\e[34m' g=$'\e[32m' m=$'\e[35m' d=$'\e[90m' r=$'\e[0m'
+# At the bottom, where a console being pulled down shows first.
+[[ ${1:-} == bottom ]] && { sleep 0.5; printf '\n%.0s' {1..80}; }
+printf '%s\n' "$b~$r $m❯$r ls photos" "${b}bend-1.jpg  bend-2.jpg  lake.jpg  mill.jpg  summit.jpg$r" "" \
+  "$b~$r $m❯$r magick montage photos/*.jpg contact-sheet.png" "" \
+  "$b~$r $m❯$r git -C notes log --oneline" "${g}4f1c2ab$r Add the lunch stop" "${g}a03d9e1$r Pack list" "${g}77be210$r First draft" ""
+printf '%s' "$b~$r $m❯$r "
+exec sleep infinity
+SH
+cat >"$work/foot.ini" <<INI
+[main]
+include=$current/theme/foot.ini
+font=JetBrainsMono Nerd Font:size=11
+pad=16x16
+INI
+
+now=$(date +%s)
+row() { # KEY APP SUMMARY BODY AGE [CLOSED]
+  jq -nc --arg k "$1" --arg a "$2" --arg s "$3" --arg b "$4" --argjson ts $((now - $5)) --arg c "${6:-}" \
+    '{key: $k, app: $a, source: $a, summary: $s, body: $b, urgency: 1, ts: $ts}
+     + if $c == "" then {} else {closed_ts: ($ts + 5), closed_reason: "expired"} end'
+}
+row live1 Calendar "Leave for the hills" "In 30 minutes" 40 | jq -sc . >"$work/notifications/live.json"
+{
+  row old1 LocalSend "3 photos received" "bend-1.jpg and 2 more" 300 1
+  row old2 LocalSend "Photo received" "summit.jpg" 420 1
+  row old3 Omarchy "Update ready" "Omarchy can be updated" 1500 1
+  row old4 Flowtunes "Now playing" "Evening drive" 2600 1
+} | jq -sc . >"$work/notifications/history.json"
+
+# ---- stand-ins for what would touch or name the machine -------------------
+
+for command in omarchy-brightness-display omarchy-audio-output-sink pactl omarchy-bluetooth-power omarchy-pad-rotate-lock \
+  floatkey omarchy-shell omarchy-theme-bg-switcher omarchy-agent-usage-update omarchy-agent-account-add \
+  omarchy-powerprofiles-set omarchy-capture-screenshot omarchy-capture-text omarchy-capture-qr; do
+  ln -s "$root/shell/drawers/tests/fake-bin/fake" "$work/bin/$command"
+done
+touch "$work/state/bluetooth"
+fake() { printf '#!/bin/bash\n%s\n' "$2" >"$work/bin/$1"; chmod +x "$work/bin/$1"; }
+fake nmcli 'echo "Home:802-11-wireless"'
+fake bluetoothctl 'echo "Device 00:00:00:00:00:00 Headphones"'
+fake omarchy-powerprofiles-list 'printf "power-saver 0\nbalanced 1\nperformance 0\n"'
+for command in omarchy-bar omarchy-menu omarchy-theme-set omarchy-launch-wifi omarchy-launch-bluetooth omarchy-launch-audio; do
+  fake "$command" ':'
+done
+for command in omarchy-system omarchy-system-lock; do
+  printf '#!/bin/bash\n' >"$work/omarchy/bin/$command"; chmod +x "$work/omarchy/bin/$command"
+done
+
+# ---- the shell plugins and the lock ---------------------------------------
+
+for shell in shell lock; do
+  ln -s "$OMARCHY_PATH/shell/Commons" "$work/$shell/Commons"
+  ln -s "$OMARCHY_PATH/shell/Ui" "$work/$shell/Ui"
+done
+cp "$site/harness/shell.qml" "$work/shell/"
+"$root/shell/bin/install" --to "$work/shell/plugins" bar drawers picker power >/dev/null || exit 1
+cp "$root/lock/tests/harness/shell.qml" "$work/lock/"
+"$root/lock/bin/install" --to "$work/lock/plugins/lock" >/dev/null || exit 1
+printf 'auth required pam_deny.so\naccount required pam_permit.so\n' >"$work/pam/lock-test"
+mkdir -p "$work/input/sys/class/input" "$work/input/dev/input" "$work/input/run/udev/data"
+
+# ---- the nested session ---------------------------------------------------
+
+# Omarchy's look (default/hypr/looknfeel.lua), without the animations.
+cat >"$work/hyprland.lua" <<LUA
+hl.monitor({ output = "SHOTS", mode = "3392x2400@60", position = "0x0", scale = 2 })
+hl.monitor({ output = "", mode = "1280x800", position = "auto", scale = 1 })
+hl.workspace_rule({ workspace = "1", monitor = "SHOTS", default = true })
+hl.config({
+  general = { gaps_in = 5, gaps_out = 10, border_size = 2, layout = "dwindle" },
+  decoration = { rounding = 0, shadow = { enabled = false }, blur = { enabled = false } },
+  dwindle = { preserve_split = true, force_split = 2 },
+  animations = { enabled = false },
+  input = { kb_layout = "us" },
+  xwayland = { enabled = false },
+  cursor = { invisible = true },
+  misc = { disable_hyprland_logo = true, disable_splash_rendering = true, disable_scale_notification = true,
+           focus_on_activate = true, allow_session_lock_restore = true },
+})
+dofile("$current/theme/hyprland.lua")
+LUA
+
+WAYLAND_DISPLAY=$host_display start-hyprland -- --config "$work/hyprland.lua" >"$work/hyprland.log" 2>&1 &
+
+until_true() { # SECONDS COMMAND...
+  local deadline=$((SECONDS + $1)); shift
+  until "$@"; do (( SECONDS >= deadline )) && return 1; sleep 0.1; done
+}
+instance_appears() {
+  instance=$(hyprctl -j instances 2>/dev/null | jq -r 'first // empty' 2>/dev/null)
+  [[ -n $instance ]]
+}
+until_true 15 instance_appears || { echo "The nested Hyprland didn't start:" >&2; tail "$work/hyprland.log" >&2; exit 2; }
+hyprland_pid=$(jq -r .pid <<<"$instance")
+export HYPRLAND_INSTANCE_SIGNATURE=$(jq -r .instance <<<"$instance")
+export WAYLAND_DISPLAY=$(jq -r .wl_socket <<<"$instance")
+
+hyprctl output create headless SHOTS >/dev/null
+sleep 0.5
+for output in $(hyprctl -j monitors | jq -r '.[].name | select(. != "SHOTS")'); do
+  hyprctl output remove "$output" >/dev/null
+done
+
+[[ $(hyprctl -j monitors | jq -r '.[].name') == SHOTS ]] || { echo "No screen to picture" >&2; exit 2; }
+
+PATH="$work/bin:$PATH" SHOTS_WALLPAPER=$wallpaper SHOTS_FAKE_OMARCHY=$work/omarchy \
+  SHOTS_NOTIFICATIONS=$work/notifications DRAWERS_TRY_STATE=$work/state \
+  quickshell -p "$work/shell" >"$work/quickshell.log" 2>&1 &
+unset GNOME_KEYRING_CONTROL SSH_AUTH_SOCK
+STAGE_NO_TOUCHSCREEN=1 QT_FORCE_STDERR_LOGGING=1 "$stage" >"$work/stage.log" 2>&1 &
+QT_FORCE_STDERR_LOGGING=1 "$floatkey" --hidden >"$work/floatkey.log" 2>&1 &
+
+call() { qs -p "$work/shell" ipc --any-display call "$@"; }
+shell_ready() { [[ $(call harness ready 2>/dev/null) == true ]]; }
+until_true 20 shell_ready || { echo "The shell didn't come up:" >&2; tail -20 "$work/quickshell.log" >&2; exit 2; }
+until_true 10 "$stage" status >/dev/null 2>&1 || { echo "stage didn't start" >&2; tail "$work/stage.log" >&2; exit 2; }
+until_true 10 "$floatkey" status >/dev/null 2>&1 || { echo "floatkey didn't start" >&2; tail "$work/floatkey.log" >&2; exit 2; }
+
+# ---- helpers for the scenes -----------------------------------------------
+
+windows() { hyprctl -j clients | jq 'map(select(.mapped)) | length'; }
+# Starts an app and waits for its window. The rest of the wait is its first frames.
+start() {
+  local before; before=$(windows)
+  "$@" >>"$work/apps.log" 2>&1 &
+  opened() { (( $(windows) > before )); }
+  until_true 20 opened || { echo "No window from $1:" >&2; tail -5 "$work/apps.log" >&2; exit 1; }
+  sleep 1.5
+}
+reader() {
+  start chromium --user-data-dir="$work/chromium" --ozone-platform=wayland --no-first-run --no-default-browser-check \
+    --password-store=basic --disable-features=Translate --hide-scrollbars --app="file://$work/reader.html"
+}
+notes() { start omawrite "$home/Trip notes.md"; }
+terminal() { start foot -c "$work/foot.ini" bash "$work/terminal.sh" "$@"; }
+clear_windows() {
+  "$stage" simulate cancel >/dev/null 2>&1
+  "$stage" console close >/dev/null 2>&1
+  "$floatkey" hide >/dev/null
+  hyprctl -j clients | jq -r '.[].pid' | sort -u | xargs -r kill 2>/dev/null
+  gone() { (( $(windows) == 0 )); }
+  until_true 10 gone
+  sleep 0.6
+}
+
+# shoot NAME [X,Y...]: the screen as site/shots/NAME.webp, at half the panel's
+# pixels. Each X,Y (in screen points) is a finger, drawn as a soft disc: the
+# only thing in a picture that isn't on the screen.
+shoot() {
+  local name=$1 at draw=(); shift
+  for at in "$@"; do
+    draw+=(-fill 'rgba(255,255,255,0.32)' -stroke 'rgba(255,255,255,0.9)' -strokewidth 5
+      -draw "translate $(( ${at%,*} * 2 )),$(( ${at#*,} * 2 )) circle 0,0 46,0")
+  done
+  grim -o SHOTS "$work/$name.png" || exit 1
+  magick "$work/$name.png" "${draw[@]}" -resize 50% -strip -quality 88 "$out/$name.webp"
+  echo "$out/$name.webp"
+}
+
+# ---- the scenes -----------------------------------------------------------
+
+scene_desktop() { reader; notes; shoot desktop; }
+
+scene_split() {
+  reader
+  "$stage" simulate drag 1693 640 1080 640 500 >/dev/null; sleep 1.2
+  shoot split 1080,640
+}
+
+scene_carry() {
+  reader; notes
+  "$stage" simulate grab 1270 500 260 700 >/dev/null; sleep 2.2
+  shoot carry 235,710 295,690
+}
+
+scene_console() {
+  reader
+  hyprctl dispatch 'hl.dsp.workspace.toggle_special("scratchpad")' >/dev/null; sleep 0.4
+  terminal bottom
+  hyprctl dispatch 'hl.dsp.workspace.toggle_special("scratchpad")' >/dev/null; sleep 0.6
+  "$stage" simulate pull 820 12 820 720 500 >/dev/null; sleep 1.4
+  shoot console 790,720 860,715
+}
+
+scene_keyboard() { notes; "$floatkey" dock >/dev/null; "$floatkey" show >/dev/null; sleep 1.2; shoot keyboard; }
+
+scene_floating() { reader; terminal; "$floatkey" float >/dev/null; "$floatkey" show >/dev/null; sleep 1.2; shoot floating; }
+
+drawer() { call omarchy-pad.drawers begin "$1" >/dev/null; call omarchy-pad.drawers settle 1 >/dev/null; sleep 1.5; }
+scene_quick_settings() { reader; notes; drawer right; shoot quick-settings; call omarchy-pad.drawers close >/dev/null; }
+scene_notifications() { reader; notes; drawer left; shoot notifications; call omarchy-pad.drawers close >/dev/null; }
+
+scene_themes() {
+  call harness openThemes >/dev/null
+  settled() { [[ $(call harness pickerSettled) == true ]]; }
+  until_true 15 settled; sleep 1.5
+  shoot themes
+}
+
+scene_power() { reader; notes; call harness openPower >/dev/null; sleep 1.5; shoot power; }
+
+# Locks this nested session only: WAYLAND_DISPLAY is its own by now.
+scene_lock() {
+  LOCK_TEST_PAM=$work/pam LOCK_TEST_BACKGROUND=$wallpaper OMARCHY_INPUT_ROOT=$work/input \
+    quickshell -p "$work/lock" >"$work/lock.log" 2>&1 &
+  local pid=$!
+  lock() { qs -p "$work/lock" ipc --any-display call harness "$@"; }
+  up() { lock state >/dev/null 2>&1; }
+  until_true 15 up
+  lock lock >/dev/null; sleep 2.5
+  shoot lock
+  lock unlock >/dev/null; sleep 0.5; kill "$pid"
+}
+
+# The first-boot form draws offscreen and pictures its own pages (--autotest),
+# as firstboot/tests/check has it. It asks Omarchy's questions and sets up nothing.
+scene_setup() {
+  local dir=$work/setup
+  mkdir -p "$dir/shots"
+  printf 'KEYMAP=us\nXKBLAYOUT=us\n' >"$dir/vconsole.conf"; : >"$dir/screen"
+  QT_QPA_PLATFORM=offscreen "$form" --socket "$dir/sock" --tty none --vcs "$dir/screen" --state "$dir/state" \
+    --vconsole "$dir/vconsole.conf" --omarchy "$OMARCHY_PATH" --autotest "$dir/shots" >"$dir/form.log" 2>&1 &
+  local pid=$!
+  until_true 10 test -S "$dir/sock" || { cat "$dir/form.log" >&2; exit 1; }
+  PATH="$root/firstboot/pkgbuild/files/usr/lib/omarchy-pad/owner-path:$PATH" OMARCHY_PAD_FORM_SOCKET=$dir/sock \
+    OMARCHY_PAD_FORM=$form bash -c 'notice() { :; }
+      source "$OMARCHY_PATH/install/provisioning/setup-form.sh"
+      omarchy_prompt_keyboard; omarchy_prompt_username' >"$dir/answers" 2>&1
+  sleep 0.5; kill "$pid"
+  local page=$dir/shots/02-input.png
+  [[ -f $page ]] || { echo "The form pictured no username page" >&2; exit 1; }
+  magick "$page" -strip -quality 88 "$out/setup.webp"
+  echo "$out/setup.webp"
+}
+
+all=(desktop split carry console keyboard floating quick_settings notifications power lock themes setup)
+(( $# )) && all=("${@//-/_}")
+mkdir -p "$out"
+for scene in "${all[@]}"; do
+  declare -F "scene_$scene" >/dev/null || { echo "No scene $scene" >&2; exit 2; }
+  clear_windows
+  "scene_$scene"
+done

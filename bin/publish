@@ -8,6 +8,9 @@
 #
 #   bin/publish REPO CHANNEL [PKGDIR]     stage it: the site in ~/.cache/omarchy-pad-publish/SITE, committed, not pushed
 #   bin/publish --push REPO CHANNEL ...   and push it
+#   bin/publish [--push] page             only the site's front page (site/), on top of the packages as published
+#
+# omarchy-pad's site also holds the project's page: site/index.html and its pictures, put there with every publish.
 #
 # REPO: omarchy-pad (this repository's packages; without PKGDIR they are built with bin/packages) or a device's
 # repository such as iceland (PKGDIR from its device layer). CHANNEL: stable or edge. The packages in PKGDIR replace
@@ -19,7 +22,42 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 push=0
 [[ ${1:-} == --push ]] && { push=1; shift; }
-repo=${1:?usage: bin/publish [--push] REPO CHANNEL [PKGDIR]}
+repo=${1:?usage: bin/publish [--push] REPO CHANNEL [PKGDIR], or bin/publish [--push] page}
+
+# The project's page, at the root of the site in $1
+put_page() {
+  rm -rf "$1/shots"
+  cp "$root/site/index.html" "$1/"
+  cp -r "$root/site/shots" "$1/"
+}
+
+# The commit gh-pages keeps, replaced by the site as it is now. An amended commit keeps its first author unless told
+# otherwise, and with it an email address no longer in use.
+commit_site() {
+  local as=(-c user.name="$(git -C "$root" config user.name)" -c user.email="$(git -C "$root" config user.email)")
+  git -C "$1" add -A
+  git -C "$1" "${as[@]}" commit -q --amend --reset-author --allow-empty -m "Omarchy Pad package repositories" 2>/dev/null ||
+    git -C "$1" "${as[@]}" commit -q -m "Omarchy Pad package repositories"
+}
+
+# The page alone: always from the branch as published now, never from what an earlier run staged, so the packages
+# on the site stay the ones that are there. It needs no signing key.
+if [[ $repo == page ]]; then
+  site=$(mktemp -d "${TMPDIR:-/tmp}/omarchy-pad-page.XXXXXX")
+  git clone -q --depth 1 --branch gh-pages https://github.com/samyn92/omarchy-pad.git "$site"
+  was=$(git -C "$site" rev-parse HEAD)
+  put_page "$site"
+  commit_site "$site"
+  if ((push)); then
+    git -C "$site" push -q --force-with-lease="gh-pages:$was" origin gh-pages
+    rm -rf "$site"
+    echo "published: https://samyn92.github.io/omarchy-pad/"
+  else
+    echo "staged in $site (bin/publish --push page publishes it)"
+  fi
+  exit 0
+fi
+
 channel=${2:?usage: bin/publish [--push] REPO CHANNEL [PKGDIR]}
 pkgdir=${3:-}
 [[ $repo =~ ^[a-z0-9-]+$ ]] || { echo "bin/publish: REPO must be lower-case letters, digits and -" >&2; exit 2; }
@@ -79,11 +117,8 @@ for arch in "${arches[@]}"; do
   echo "$repo/$channel/$arch: $n packages"
 done
 
-git -C "$site" add -A
-git -C "$site" -c user.name="$(git -C "$root" config user.name)" -c user.email="$(git -C "$root" config user.email)" \
-  commit -q --amend --allow-empty -m "Omarchy Pad package repositories" 2>/dev/null ||
-  git -C "$site" -c user.name="$(git -C "$root" config user.name)" -c user.email="$(git -C "$root" config user.email)" \
-    commit -q -m "Omarchy Pad package repositories"
+[[ $repo != omarchy-pad ]] || put_page "$site"
+commit_site "$site"
 
 if ((push)); then
   git -C "$site" push -q --force origin gh-pages

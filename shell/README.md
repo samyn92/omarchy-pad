@@ -61,6 +61,8 @@ closes it. The buttons run what Omarchy's power menu runs. It does not open on
 the lock screen, which covers everything else. `power/tests/try --check` taps
 it in a nested Hyprland with fake Omarchy commands.
 
+![Power off, Restart and Lock over the dimmed desktop](../site/shots/power.webp)
+
 ## Stage Apps (`omarchy-pad.stage-apps`)
 
 Shares the visible entries and icons from Omarchy's Apps menu with Stage.

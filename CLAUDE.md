@@ -18,6 +18,7 @@ often with no keyboard attached.
 | `shell/` | Omarchy shell plugins for touch: the bar, the pull-down drawers, the swiping picker, the power screen | `omarchy-pad-shell` package, or `shell/bin/install` |
 | `camera/` | The camera app: libcamera, a GPU viewfinder, photos, tap to focus | `omarchy-pad-camera` package |
 | `repos/` | the package repositories' place in pacman.conf: `omarchy-pad-repos`, `[omarchy-pad]`'s file, the pre-refresh-pacman hook | `omarchy-pad` package |
+| `site/` | The project's page and the pictures it shares with the README; `site/bin/screenshots` takes them | GitHub Pages, `bin/publish --push page` |
 | `pkgbuild/` | `omarchy-pad`: pulls in all of the above, what a tablet installs | `omarchy-pad` package |
 
 Omarchy Pad is meant for any touch tablet. Work specific to the OnePlus Pad
