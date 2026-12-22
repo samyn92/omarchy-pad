@@ -73,6 +73,49 @@ for flags in "$config"/{chromium,chrome,google-chrome,google-chrome-*,brave,brav
   fi
   log "Turned off $browser_feature in $flags, for the keyboard in extension popups"
 done
+
+# The flags the tablet asks of these browsers and of Electron apps (CHROMIUM_FLAGS in the tablet settings). The
+# OnePlus Pad 4's device layer turns their GPU off with it: a GPU fault in Helium's or an Electron app's GPU process
+# took Hyprland down with it, and often the whole tablet (Dec 2026). One flag per line. Each file's flags that the
+# setup put there are kept in $chromium_added/, so a flag taken out of CHROMIUM_FLAGS comes out of the files again,
+# and a flag the user wrote in themselves stays.
+read -ra chromium_flags <<<"${CHROMIUM_FLAGS:-}"
+chromium_added=${XDG_STATE_HOME:-$HOME/.local/state}/omarchy-pad/chromium-flags
+is_one_of() { # is_one_of WORD LIST...
+  local w
+  for w in "${@:2}"; do [[ $w == "$1" ]] && return 0; done
+  return 1
+}
+for flags in "$config"/{chromium,chrome,google-chrome,google-chrome-*,brave,brave-*,vivaldi,vivaldi-*,microsoft-edge-*,thorium,helium,helium-browser,electron,electron[0-9]*}-flags.conf; do
+  [[ -f $flags && ! -L $flags ]] || continue
+  added_file=$chromium_added/${flags##*/}
+  added=() lines=() kept=() now=()
+  [[ -r $added_file ]] && mapfile -t added <"$added_file"
+  ((${#added[@]} || ${#chromium_flags[@]})) || continue
+  mapfile -t lines <"$flags"
+  for line in "${lines[@]}"; do
+    if is_one_of "$line" "${added[@]}" && ! is_one_of "$line" "${chromium_flags[@]}"; then
+      log "Took $line out of $flags (no longer in CHROMIUM_FLAGS)"
+      continue
+    fi
+    kept+=("$line")
+  done
+  for flag in "${chromium_flags[@]}"; do
+    if is_one_of "$flag" "${kept[@]}"; then
+      # Still ours if we put it there; the user's own if it was there first.
+      is_one_of "$flag" "${added[@]}" && now+=("$flag")
+      continue
+    fi
+    kept+=("$flag")
+    now+=("$flag")
+    log "Added $flag to $flags (CHROMIUM_FLAGS)"
+  done
+  if [[ ${kept[*]-} != "${lines[*]-}" || ${#kept[@]} != "${#lines[@]}" ]]; then
+    if ((${#kept[@]})); then printf '%s\n' "${kept[@]}" >"$flags"; else : >"$flags"; fi
+  fi
+  mkdir -p "$chromium_added"
+  if ((${#now[@]})); then printf '%s\n' "${now[@]}" >"$added_file"; else : >"$added_file"; fi
+done
 shopt -u nullglob
 
 # Omarchy writes the user's Hyprland config at the first login; until it is there, there is nothing to load into.

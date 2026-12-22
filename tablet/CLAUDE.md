@@ -17,10 +17,20 @@ The tablet session for Omarchy's Hyprland, packaged as `omarchy-pad-tablet`
   fields, so floatkey never hears of them; a page's fields were never affected.
   Every login, because Omarchy migrations rewrite these files (`cp -f`).
   `tests/browser-flags` checks it.
+- adds the flags in `CHROMIUM_FLAGS` (tablet settings) to the same files and
+  to Electron's (`electron*-flags.conf`), one per line, and takes out again
+  the ones it added that are no longer asked for (kept in
+  `~/.local/state/omarchy-pad/chromium-flags/`). It is empty unless the device
+  layer or the user sets it. `--disable-gpu` is what it is for: a GPU fault in
+  Helium's or an Electron app's GPU process makes the kernel reset the GPU,
+  Hyprland 0.57 aborts on any GPU reset it is told of, and the tablet often
+  reset itself after it (Dec 2026). The OnePlus Pad 4's device layer works on
+  the faults themselves and doesn't set it (iceland-device 0.12-1). AppImages
+  (T3 Code) read no flags file: they need the flag on their command line.
 `omarchy-pad-tablet-setup.service` runs it with `--first-login` at every login,
 before the session starts, so no one has to run anything after installing.
 
-`bin/omarchy-pad-tablet-session` (one per login, behind a flock):
+`bin/omarchy-pad-tablet-session` (one per Hyprland instance, behind a flock):
 - follows the accelerometer and rotates the panel, the touch screen and the
   pen together; while the session is locked, each turn writes the panel's mode
   the other way (`preferred`, or the mode spelled out), because Hyprland 0.57
@@ -32,6 +42,9 @@ before the session starts, so no one has to run anything after installing.
 - waits (up to 30 s) until the touch screen is readable before starting
   floatkey and stage: the session can start before logind gives the user its
   access, and both gave up on touch for the whole session.
+- ends when its Hyprland does (its pid, from `hyprland.lock`): when Hyprland
+  crashes, start-hyprland starts another in the same login, and the old
+  session's lock had kept the new one from starting floatkey and stage.
 
 `bin/omarchy-pad-power`, bound to the power button and Volume Down in
 `hypr/omarchy_pad_tablet.lua` (also on the lock screen) in place of Omarchy's
@@ -79,7 +92,21 @@ Users without migration state are left alone: a fresh install marks every
 shipped migration done itself. `tests/skip-migrations` checks it against fake
 firmware.
 
-Settings (`lib/tablet-conf`): PANEL, SCALE, ROTATE_FLIP, from the device
+`bin/omarchy-pad-crash-keep`, started by `omarchy-pad-crash-keep.path` (a
+user unit the package enables) when Hyprland writes a crash report in
+`~/.cache/hyprland/`: it writes the report to disk at once, and copies the
+end of the dead Hyprland's log (`$XDG_RUNTIME_DIR/hypr/<instance>/hyprland.log`,
+gone after a reboot) beside it as `hyprland-<pid>.log`. A tablet that reset
+itself seconds after the crash had left every report empty, and the reason
+for an assertion is only in that log.
+
+After a crash, start-hyprland starts Hyprland in safe mode: it logs "No
+config file found; attempting to generate" because safe mode writes its own
+`recoverycfg.lua` and loads none of the user's config, so no tablet session,
+keyboard or gestures until "Load config" is tapped in its dialog. That is
+Hyprland's design, not a wrong config path.
+
+Settings (`lib/tablet-conf`): PANEL, SCALE, ROTATE_FLIP, CHROMIUM_FLAGS, from the device
 layer's `/usr/share/omarchy-pad/tablet.conf.d/*.conf`, then
 `/etc/omarchy-pad/tablet.conf`, then `~/.config/omarchy-pad/tablet.conf`. With
 no PANEL set it takes the first connected DSI or eDP connector.

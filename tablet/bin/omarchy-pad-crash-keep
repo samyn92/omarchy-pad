@@ -1,0 +1,40 @@
+#!/bin/bash
+# Keeps what a Hyprland crash leaves behind, for after a hard reset. Started by omarchy-pad-crash-keep.path when a file
+# in Hyprland's crash report folder changes.
+#
+# The OnePlus Pad 4 often reset itself a few seconds after Hyprland died of a GPU fault (Dec 2026), and every crash
+# report was then there but empty: Hyprland wrote it, but it was still in the page cache when the tablet went down.
+# Hyprland's own log, which says why it stopped (an assertion's message goes only there), lives in
+# $XDG_RUNTIME_DIR/hypr/<instance>/, which a reset loses. So: write what is there to disk at once, wait for the dead
+# Hyprland to let go of its report, copy the end of its log beside the report as hyprland-<pid>.log, and write
+# to disk again.
+set -u
+
+cache=${XDG_CACHE_HOME:-$HOME/.cache}/hyprland
+runtime=${XDG_RUNTIME_DIR:-/run/user/$UID}/hypr
+[[ -d $cache ]] || exit 0
+
+sync -f "$cache"
+
+shopt -s nullglob
+for report in "$cache"/hyprlandCrashReport*.txt; do
+  pid=${report##*/hyprlandCrashReport}
+  pid=${pid%.txt}
+  [[ $pid =~ ^[0-9]+$ ]] || continue
+  keep=$cache/hyprland-$pid.log
+  [[ -e $keep ]] && continue
+  for lockfile in "$runtime"/*/hyprland.lock; do
+    [[ $(head -n 1 "$lockfile" 2>/dev/null) == "$pid" ]] || continue
+    # The report is finished once the dead Hyprland is gone (after its core dump), not when the file appears.
+    timeout 10 tail --pid="$pid" -f /dev/null
+    if tail -c 4M "${lockfile%/*}/hyprland.log" >"$keep.new" 2>/dev/null; then
+      mv -f "$keep.new" "$keep"
+      logger -t omarchy-pad-crash-keep -- "Hyprland $pid crashed: kept its log as $keep" 2>/dev/null || true
+    else
+      rm -f "$keep.new"
+    fi
+    break
+  done
+done
+
+sync -f "$cache"

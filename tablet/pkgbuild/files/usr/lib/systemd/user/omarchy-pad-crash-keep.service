@@ -1,0 +1,7 @@
+# Omarchy Pad: started by omarchy-pad-crash-keep.path.
+[Unit]
+Description=Omarchy Pad: keep Hyprland's crash report and log
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/omarchy-pad-crash-keep

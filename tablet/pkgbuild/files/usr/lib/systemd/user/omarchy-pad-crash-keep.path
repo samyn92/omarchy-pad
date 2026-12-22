@@ -1,0 +1,12 @@
+# Omarchy Pad: when Hyprland writes a crash report, puts it on disk at once and keeps the end of Hyprland's log beside
+# it (omarchy-pad-crash-keep), so a tablet that resets right after the crash still has both.
+[Unit]
+Description=Omarchy Pad: keep Hyprland's crash report and log
+
+[Path]
+PathChanged=%h/.cache/hyprland
+MakeDirectory=yes
+DirectoryMode=0700
+
+[Install]
+WantedBy=default.target

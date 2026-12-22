@@ -19,8 +19,11 @@ state=${XDG_RUNTIME_DIR:-/tmp}/omarchy-pad-tablet
 lock=${XDG_CONFIG_HOME:-$HOME/.config}/omarchy-pad/rotation-locked
 mkdir -p "$state"
 
-# only one session per login
-exec 9>"$state/lock"
+# Only one session per Hyprland. When Hyprland dies, start-hyprland starts a new one in the same login (first in safe
+# mode, then with the config again), and a session still holding a lock for the whole login made the new Hyprland's
+# session give up: no keyboard and no gestures on a desktop that has only touch. watch_compositor ends the old one.
+instance=${HYPRLAND_INSTANCE_SIGNATURE:-none}
+exec 9>"$state/lock.$instance"
 flock -n 9 || exit 0
 
 log() { echo "omarchy-pad-tablet: $*" >&2; }
@@ -99,9 +102,26 @@ wait_for_touch() {
 start_power_key() {
   systemd-inhibit --what=handle-power-key --mode=block --who="Omarchy Pad" \
     --why="The power button sleeps the tablet or opens the power screen" sleep infinity 9>&- &
+  inhibitor=$!
+}
+
+# The session lives as long as its Hyprland: floatkey and stage end with the compositor on their own, but the sensor
+# loop and the power-key inhibitor don't, and the loop would go on turning a Hyprland that is gone. Hyprland writes its
+# pid first in hyprland.lock; tail --pid waits for it without a socket of its own.
+watch_compositor() {
+  local pid
+  pid=$(head -n 1 "${XDG_RUNTIME_DIR:-/run/user/$UID}/hypr/$instance/hyprland.lock" 2>/dev/null)
+  [[ $pid =~ ^[0-9]+$ ]] || return 0
+  tail --pid="$pid" -f /dev/null
+  log "Hyprland ($pid) has gone; ending its tablet session"
+  pkill -P "$inhibitor" 2>/dev/null
+  pkill -P $$ -x monitor-sensor 2>/dev/null
+  pkill -P $$ -x systemd-inhibit 2>/dev/null
+  rm -f "$state/lock.$instance"
 }
 
 start_power_key
+watch_compositor 9>&- &
 wait_for_touch
 start_osk
 start_stage

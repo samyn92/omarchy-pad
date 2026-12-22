@@ -8,9 +8,13 @@
 # PANEL   the built-in screen's output name; found from the DRM connectors when no file sets it
 # SCALE   the desktop scale on that screen
 # ROTATE_FLIP=1 swaps the two portrait directions, for a panel mounted the other way round
+# CHROMIUM_FLAGS  flags, separated by spaces, that every Chromium-family browser's and Electron's flags file gets, one
+#                 per line (omarchy-pad-tablet-setup, at each login). For a tablet whose GPU driver can't take what
+#                 these browsers send it: the device layer says "--disable-gpu" there. Not for --enable-features or
+#                 --disable-features, which the files merge into one line.
 # shellcheck shell=bash
 
-PANEL="" SCALE=2 ROTATE_FLIP=0
+PANEL="" SCALE=2 ROTATE_FLIP=0 CHROMIUM_FLAGS=""
 omarchy_pad_cfg=${XDG_CONFIG_HOME:-$HOME/.config}
 for omarchy_pad_conf in /usr/share/omarchy-pad/tablet.conf.d/*.conf /etc/omarchy-pad/tablet.conf \
   "$omarchy_pad_cfg/iceland/tablet.conf" "$omarchy_pad_cfg/omarchy-pad/tablet.conf"; do
