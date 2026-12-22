@@ -1,8 +1,8 @@
 # omarchy-pad-shell: Omarchy Pad's shell plugins (every folder in ../ with a manifest.json), assembled here and put
 # in each user's ~/.config/omarchy/plugins at their login by omarchy-pad-shell-setup. See ../README.md.
 pkgname=omarchy-pad-shell
-pkgver=0.2
-pkgrel=2
+pkgver=0.3
+pkgrel=1
 pkgdesc="Omarchy Pad: Omarchy shell plugins for touch: the tablet bar, pull-down drawers, a swiping picker and the power screen"
 arch=(any)
 license=(MIT)
