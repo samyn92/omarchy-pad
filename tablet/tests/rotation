@@ -1,6 +1,7 @@
 #!/bin/bash
-# The tablet session's turn (apply) against a fake hyprctl: what it asks Hyprland for at each turn, locked and not,
-# so nothing here turns the real panel.
+# The tablet session's rotation and rotation-lock against a fake hyprctl: what it asks Hyprland for at each turn,
+# locking at a non-default orientation, unlocking immediately to the latest accelerometer reading, and keeping
+# the locked orientation in omarchy_pad_tablet.lua across reloads/reboots.
 #
 #   tests/rotation
 
@@ -8,33 +9,48 @@ set -u
 here=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/rotation.XXXXXX")
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/bin" "$work/state"
-export PATH="$work/bin:$PATH" WORK=$work
+mkdir -p "$work/bin" "$work/state" "$work/config" "$work/runtime"
+export PATH="$work/bin:$PATH" WORK=$work XDG_CONFIG_HOME=$work/config XDG_RUNTIME_DIR=$work/runtime
 
-# Logs the monitor rule each eval writes; answers "locked" from $WORK/locked and gives a panel for "-j monitors".
+# Logs the monitor rule each eval writes; answers "locked" from $WORK/locked and gives a panel for "-j monitors"
+# whose transform tracks the last applied transform (or $WORK/transform when overridden).
+echo 0 >"$work/transform"
 cat >"$work/bin/hyprctl" <<'FAKE'
 #!/bin/bash
 case $1 in
-  eval) grep -o 'hl.monitor([^)]*)' <<<"$2" >>"$WORK/log" ;;
+  eval)
+    grep -o 'hl.monitor([^)]*)' <<<"$2" >>"$WORK/log"
+    if [[ $2 =~ transform[[:space:]]*=[[:space:]]*([0-3]) ]]; then
+      echo "${BASH_REMATCH[1]}" >"$WORK/transform"
+    fi
+    ;;
   locked) cat "$WORK/locked" 2>/dev/null || echo false ;;
-  -j) echo '[{"name":"DSI-1","width":3392,"height":2400,"refreshRate":144.00000}]' ;;
+  -j)
+    t=$(cat "$WORK/transform" 2>/dev/null || echo 0)
+    printf '[{"name":"DSI-1","width":3392,"height":2400,"refreshRate":144.00000,"transform":%s}]\n' "$t"
+    ;;
 esac
 FAKE
-chmod +x "$work/bin/hyprctl"
+cat >"$work/bin/notify-send" <<'FAKE'
+#!/bin/bash
+echo "notify: $*" >>"$WORK/notify"
+FAKE
+chmod +x "$work/bin/hyprctl" "$work/bin/notify-send"
 
-# Only the two functions, not the session around them (its flock, floatkey, stage and the sensor loop).
+# Only the rotation functions, not the session around them (its flock, floatkey, stage and the sensor loop).
 # shellcheck disable=SC1090
-. <(sed -n '/^mode_for_turn()/,/^}/p;/^apply()/,/^}/p' "$here/bin/omarchy-pad-tablet-session")
-PANEL=DSI-1 SCALE=2 state=$work/state
+. <(sed -n '/^mode_for_turn()/,/^}/p;/^panel_transform()/,/^}/p;/^read_locked_transform()/,/^}/p;/^apply()/,/^}/p;/^apply_if_needed()/,/^}/p' "$here/bin/omarchy-pad-tablet-session")
+PANEL=DSI-1 SCALE=2 state=$work/state lock=$work/config/omarchy-pad/rotation-locked
 log() { echo "log: $*" >>"$work/log"; }
 
 failed=0
+fail() { echo "FAIL $*"; failed=1; }
+
 turn() { # turn TRANSFORM EXPECTED_MODE
   : >"$work/log"
   apply "$1"
   if ! grep -qF "mode = \"$2\"" "$work/log" || ! grep -qF "transform = $1" "$work/log"; then
-    echo "FAIL turn to $1: wanted mode $2, got: $(cat "$work/log")"
-    failed=1
+    fail "turn to $1: wanted mode $2, got: $(cat "$work/log")"
   fi
 }
 
@@ -42,8 +58,8 @@ turn() { # turn TRANSFORM EXPECTED_MODE
 turn 1 preferred
 turn 0 preferred
 
-# Locked, the mode is written the other way at each turn, so that Hyprland sees a new mode and resizes the lock
-# screen along with the panel.
+# Locked (screen lock), the mode is written the other way at each turn, so that Hyprland sees a new mode and resizes
+# the lock screen along with the panel.
 echo true >"$work/locked"
 turn 1 "3392x2400@144.00000"
 turn 0 preferred
@@ -54,5 +70,66 @@ echo false >"$work/locked"
 turn 2 preferred
 turn 1 preferred
 
-((failed)) || echo "rotation: all turns as expected"
+# apply_if_needed checks Hyprland's real transform: no eval when already there, and recovers if Hyprland reset to 0.
+: >"$work/log"
+apply_if_needed 1
+[[ ! -s $work/log ]] || fail "apply_if_needed skipped nothing when already at 1: $(cat "$work/log")"
+echo 0 >"$work/transform"
+apply_if_needed 1
+grep -qF "transform = 1" "$work/log" || fail "apply_if_needed did not recover after Hyprland reset to 0"
+
+# omarchy-pad-rotate-lock saves the current panel transform into rotation-locked, and unlocking immediately rotates
+# to the latest accelerometer orientation stored in sensor-transform.
+mkdir -p "$work/config/omarchy-pad" "$work/runtime/omarchy-pad-tablet"
+printf 'PANEL=DSI-1\nSCALE=2\n' >"$work/config/omarchy-pad/tablet.conf"
+echo 3 >"$work/transform"
+"$here/bin/omarchy-pad-rotate-lock" on
+[[ $(cat "$lock" 2>/dev/null) == 3 ]] || fail "rotate-lock on did not save transform 3 (got: $(cat "$lock" 2>/dev/null))"
+[[ $(cat "$work/runtime/omarchy-pad-tablet/transform" 2>/dev/null) == 3 ]] || fail "rotate-lock on did not update runtime transform"
+
+# While locked, the accelerometer turns to 0; unlocking immediately syncs to 0 without waiting for another turn.
+echo 0 >"$work/runtime/omarchy-pad-tablet/sensor-transform"
+: >"$work/log"
+"$here/bin/omarchy-pad-rotate-lock" off
+[[ ! -e $lock ]] || fail "rotate-lock off left lock file behind"
+grep -qF "transform = 0" "$work/log" || fail "rotate-lock off did not immediately sync to sensor-transform 0: $(cat "$work/log")"
+[[ $(cat "$work/transform") == 0 ]] || fail "panel transform was not updated to 0 on unlock"
+
+# omarchy_pad_tablet.lua keeps the locked transform across reloads/reboots, falls back to runtime transform when
+# unlocked, and omits transform when neither file exists.
+if command -v lua >/dev/null || command -v luajit >/dev/null; then
+  lua_bin=$(command -v lua || command -v luajit)
+  sed -e 's|@PANEL@|DSI-1|' -e 's|@SCALE@|2|' "$here/hypr/omarchy_pad_tablet.lua" >"$work/tablet.lua"
+  run_lua() {
+    LUA_FILE="$work/tablet.lua" "$lua_bin" -e '
+      hl = {
+        monitor = function(t) print("mon=" .. tostring(t.transform)) end,
+        config = function(t)
+          if t.input and t.input.touchdevice then print("touch=" .. tostring(t.input.touchdevice.transform)) end
+          if t.input and t.input.tablet then print("tablet=" .. tostring(t.input.tablet.transform)) end
+        end,
+        unbind = function() end,
+        layer_rule = function() end,
+      }
+      o = { launch_on_start = function() end, bind = function() end, bind_hold = function() end, rebind = function() end }
+      dofile(os.getenv("LUA_FILE"))
+    '
+  }
+
+  echo 2 >"$lock"
+  echo 0 >"$work/runtime/omarchy-pad-tablet/transform"
+  out=$(run_lua)
+  [[ $out == $'mon=2\ntouch=2\ntablet=2' ]] || fail "lua locked transform: got $out"
+
+  rm -f "$lock"
+  echo 1 >"$work/runtime/omarchy-pad-tablet/transform"
+  out=$(run_lua)
+  [[ $out == $'mon=1\ntouch=1\ntablet=1' ]] || fail "lua unlocked runtime transform: got $out"
+
+  rm -f "$work/runtime/omarchy-pad-tablet/transform"
+  out=$(run_lua)
+  [[ $out == $'mon=nil\ntouch=nil\ntablet=nil' ]] || fail "lua clean start transform: got $out"
+fi
+
+((failed)) || echo "rotation: all turns and rotation-lock checks as expected"
 exit "$failed"

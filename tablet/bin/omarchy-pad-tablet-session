@@ -22,9 +22,8 @@ mkdir -p "$state"
 # Only one session per Hyprland. When Hyprland dies, start-hyprland starts a new one in the same login (first in safe
 # mode, then with the config again), and a session still holding a lock for the whole login made the new Hyprland's
 # session give up: no keyboard and no gestures on a desktop that has only touch. watch_compositor ends the old one.
+# --sync is a one-shot call from omarchy-pad-rotate-lock when unlocking, so it runs without taking the session flock.
 instance=${HYPRLAND_INSTANCE_SIGNATURE:-none}
-exec 9>"$state/lock.$instance"
-flock -n 9 || exit 0
 
 log() { echo "omarchy-pad-tablet: $*" >&2; }
 
@@ -70,6 +69,20 @@ mode_for_turn() { # the mode to write for a turn: "preferred", or the panel's cu
   echo "${mode:-preferred}"
 }
 
+panel_transform() { # the panel's actual transform in Hyprland, or empty if unavailable
+  local t
+  t=$(hyprctl -j monitors 2>/dev/null |
+    jq -r --arg panel "$PANEL" '.[] | select(.name == $panel) | .transform // empty' 2>/dev/null)
+  [[ $t =~ ^[0-3]$ ]] && echo "$t"
+}
+
+read_locked_transform() {
+  local t
+  t=$(cat "$lock" 2>/dev/null || true)
+  t=${t//[[:space:]]/}
+  [[ $t =~ ^[0-3]$ ]] && echo "$t"
+}
+
 apply() { # apply TRANSFORM
   local mode
   mode=$(mode_for_turn)
@@ -79,6 +92,28 @@ hl.config({ input = { touchdevice = { output = \"$PANEL\", transform = $1 }, tab
   echo "$1" >"$state/transform"
   echo "$mode" >"$state/mode"
 }
+
+apply_if_needed() { # apply TRANSFORM unless Hyprland is already there
+  local now
+  now=$(panel_transform)
+  if [[ $now == "$1" ]]; then
+    [[ $(cat "$state/transform" 2>/dev/null || true) == "$1" ]] || echo "$1" >"$state/transform"
+    return 0
+  fi
+  apply "$1"
+}
+
+# One-shot catch-up when rotation is unlocked: apply the latest orientation seen by the accelerometer.
+if [[ ${1:-} == --sync ]]; then
+  [[ -e $lock ]] && exit 0
+  t=$(cat "$state/sensor-transform" 2>/dev/null || true)
+  t=${t//[[:space:]]/}
+  [[ $t =~ ^[0-3]$ ]] && apply_if_needed "$t"
+  exit 0
+fi
+
+exec 9>"$state/lock.$instance"
+flock -n 9 || exit 0
 
 # floatkey and stage read the touch screen themselves, through the access logind gives the user at the screen
 # (70-omarchy-pad-touch.rules, uaccess). The session can start a moment before that access is there, and both then
@@ -126,18 +161,24 @@ wait_for_touch
 start_osk
 start_stage
 
+# If rotation is locked at login, make sure Hyprland and $state/transform (for iceland-speaker-rotate) match the
+# locked orientation right away.
+if [[ -e $lock ]]; then
+  if locked_t=$(read_locked_transform); then
+    apply_if_needed "$locked_t"
+  fi
+fi
+
 command -v monitor-sensor >/dev/null || { log "monitor-sensor (iio-sensor-proxy) is missing: no auto-rotate"; wait; exit 0; }
 
-current=""
 monitor-sensor --accel 9>&- | while IFS= read -r line; do
   case $line in
     *"orientation changed: "*) o=${line##*changed: } ;;
     *"(orientation: "*) o=${line##*orientation: }; o=${o%)*} ;;
     *) continue ;;
   esac
-  [[ -e $lock ]] && continue
   t=$(transform_of "$o") || continue
-  [[ $t == "$current" ]] && continue
-  current=$t
-  apply "$t"
+  printf '%s\n' "$t" >"$state/sensor-transform"
+  [[ -e $lock ]] && continue
+  apply_if_needed "$t"
 done

@@ -6,16 +6,45 @@
 local panel = "@PANEL@"
 local scale = @SCALE@
 
+local function read_transform(path)
+  local file = io.open(path, "r")
+  if not file then
+    return nil
+  end
+  local text = file:read("*a")
+  file:close()
+  local digit = text and text:match("^%s*([0-3])%s*$")
+  return digit and tonumber(digit) or nil
+end
+
+-- Keep the panel's orientation across Hyprland reloads and reboots: while rotation is locked,
+-- ~/.config/omarchy-pad/rotation-locked holds the locked transform (0-3); while unlocked, the
+-- session's runtime transform keeps a theme change or reload from flashing back to upright.
+local config_home = os.getenv("XDG_CONFIG_HOME") or ((os.getenv("HOME") or "") .. "/.config")
+local runtime_dir = os.getenv("XDG_RUNTIME_DIR")
+local transform = read_transform(config_home .. "/omarchy-pad/rotation-locked")
+if not transform and runtime_dir and runtime_dir ~= "" then
+  transform = read_transform(runtime_dir .. "/omarchy-pad-tablet/transform")
+end
+
 -- The built-in screen at its preferred mode. The device layer sets the scale that suits it (the OnePlus Pad 4's
 -- 3392x2400 panel: 2, a 1696x1200 desktop that is easy to touch). The kernel drops a static screen's refresh rate
 -- on its own where the panel can.
-hl.monitor({ output = panel, mode = "preferred", position = "0x0", scale = scale })
+local monitor = { output = panel, mode = "preferred", position = "0x0", scale = scale }
+local touch = { output = panel }
+local tablet = { output = panel }
+if transform then
+  monitor.transform = transform
+  touch.transform = transform
+  tablet.transform = transform
+end
+hl.monitor(monitor)
 
 -- Touch and pen follow the panel (omarchy-pad-tablet-session turns all three together).
 hl.config({
   input = {
-    touchdevice = { output = panel },
-    tablet = { output = panel },
+    touchdevice = touch,
+    tablet = tablet,
   },
 })
 

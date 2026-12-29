@@ -1,13 +1,51 @@
 #!/bin/bash
 # Lock or unlock auto-rotation: omarchy-pad-rotate-lock [toggle|on|off]
+# While locked, ~/.config/omarchy-pad/rotation-locked holds the locked Hyprland transform (0-3) so reboots and
+# Hyprland reloads keep that orientation. Unlocking removes the file and immediately catches up to the accelerometer.
+set -u
+
+here=$(dirname "$(readlink -f "$0")")
+lib=$here/../lib
+[[ -r $lib/tablet-conf ]] || lib=/usr/lib/omarchy-pad
+# shellcheck source=../lib/tablet-conf
+. "$lib/tablet-conf"
+
 lock=${XDG_CONFIG_HOME:-$HOME/.config}/omarchy-pad/rotation-locked
-mkdir -p "${lock%/*}"
+state=${XDG_RUNTIME_DIR:-/tmp}/omarchy-pad-tablet
+
+current_transform() {
+  local t=""
+  if command -v hyprctl >/dev/null && command -v jq >/dev/null; then
+    t=$(hyprctl -j monitors 2>/dev/null | jq -r --arg panel "$PANEL" '.[] | select(.name == $panel) | .transform // empty' 2>/dev/null)
+  fi
+  if [[ ! $t =~ ^[0-3]$ ]]; then
+    t=$(cat "$state/transform" 2>/dev/null || true)
+  fi
+  [[ $t =~ ^[0-3]$ ]] && echo "$t" || echo 0
+}
+
+lock_now() {
+  local t
+  t=$(current_transform)
+  mkdir -p "${lock%/*}" "$state"
+  printf '%s\n' "$t" >"$lock.new" && mv "$lock.new" "$lock"
+  printf '%s\n' "$t" >"$state/transform"
+}
+
+unlock_now() {
+  rm -f "$lock"
+  local session=$here/omarchy-pad-tablet-session
+  [[ -x $session ]] || session=omarchy-pad-tablet-session
+  "$session" --sync 2>/dev/null || true
+}
+
 case ${1:-toggle} in
-  on) touch "$lock" ;;
-  off) rm -f "$lock" ;;
-  toggle) if [[ -e $lock ]]; then rm -f "$lock"; else touch "$lock"; fi ;;
+  on) lock_now ;;
+  off) unlock_now ;;
+  toggle) if [[ -e $lock ]]; then unlock_now; else lock_now; fi ;;
   *) echo "usage: omarchy-pad-rotate-lock [toggle|on|off]" >&2; exit 2 ;;
 esac
+
 if [[ -e $lock ]]; then
   notify-send -t 1500 "Rotation locked"
 else
